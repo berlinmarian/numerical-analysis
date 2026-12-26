@@ -7,7 +7,8 @@ An interactive Bisection Method experiment. Inspect how a sign-changing interval
 1. Type a function to see its KaTeX preview. The C# expression parser supplies both the preview and the evaluator.
 2. Run the calculation and select a step. The explanation shows the midpoint calculation, the signs of f(a), f(x) and f(b), and which endpoint changes. At the last step it explains why the solver stopped.
 3. Switch between **Function plot** and **Convergence** without losing your place. Click the convergence curve or move the slider to select a step. The dashed line marks the tolerance. Zero is drawn separately because its logarithm is undefined.
-4. For very narrow intervals, **Follow interval** displays horizontal offsets (Δx) relative to the marked center.
+4. The interval changes color each step and repeats every six steps. Enable **Show previous points** below the function plot to see earlier midpoints as small hollow circles in their original colors. The current point stays solid.
+5. For very narrow intervals, **Follow interval** displays horizontal offsets (Δx) relative to the marked center.
 
 ## Run locally
 

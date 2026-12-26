@@ -289,6 +289,7 @@ dialog button {
   left: -7px;
 }
 .plot {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
 }
@@ -317,7 +318,6 @@ dialog button {
   fill: var(--ink);
 }
 .graph .bound {
-  fill: var(--blue);
   stroke: none;
 }
 .legend,
@@ -335,17 +335,17 @@ dialog button {
 .legend span {
   gap: 6px;
 }
-.legend span:before {
+.legend span:not(.interval-key):before {
   content: "";
   background: #008de1;
   width: 16px;
   height: 2.5px;
 }
-.legend span:nth-child(2):before {
+.legend .interval-key i {
   width: 11px;
   height: 10px;
-  background: #d8f1ff;
-  border: 1px dashed #008de1;
+  background: color-mix(in srgb, currentColor 17%, white);
+  border: 1px dashed currentColor;
 }
 .legend span:last-child:before {
   width: 8px;
@@ -382,6 +382,29 @@ dialog button {
 }
 .transport b {
   color: var(--ink);
+}
+.transport .previous-points {
+  width: auto;
+  gap: 6px;
+  padding: 0 9px;
+  margin-left: 10px;
+  font-size: 13px;
+}
+.transport .previous-points[aria-pressed="true"] {
+  border-color: #86c5eb;
+}
+.transport .previous-points svg {
+  width: 16px;
+}
+@container (max-width: 545px) {
+  .transport {
+    flex-wrap: wrap;
+    row-gap: 9px;
+  }
+  .transport .previous-points {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 .summary,
 .history {

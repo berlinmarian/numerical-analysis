@@ -96,3 +96,30 @@ it("previews input without running a new calculation and clears stale formulae",
   await screen.findByText("f(x) = {x}^{2}");
   expect(screen.queryByRole("table")).toBeNull();
 });
+
+it("shows only earlier midpoints and reuses the original interval colors on rewind", async () => {
+  render(<App />);
+  const toggle = await screen.findByRole("button", {
+    name: "Show previous points",
+  });
+  const interval = () =>
+    screen.getByRole("img").querySelector("rect")!.getAttribute("fill");
+  const rings = () =>
+    screen.getByRole("img").querySelectorAll('circle[fill="none"]');
+  const first = interval();
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByLabelText("Next iteration"));
+  expect(interval()).not.toBe(first);
+  expect(rings()).toHaveLength(0);
+  fireEvent.click(toggle);
+  expect(rings()).toHaveLength(1);
+  expect(rings()[0].getAttribute("stroke")).toBe(first);
+  expect(rings()[0].textContent).toContain("Step 1");
+  fireEvent.click(screen.getByLabelText("Previous iteration"));
+  expect(rings()).toHaveLength(0);
+  expect(interval()).toBe(first);
+  fireEvent.click(screen.getByLabelText("Show step 2"));
+  expect(rings()).toHaveLength(1);
+  fireEvent.click(toggle);
+  expect(rings()).toHaveLength(0);
+});

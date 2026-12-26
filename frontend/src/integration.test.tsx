@@ -121,3 +121,36 @@ it.skipIf(!origin)(
     ).toBeTruthy();
   },
 );
+
+it.skipIf(!origin)(
+  "cycles interval colors, preserves the trail across views and trims it on rewind",
+  async () => {
+    render(<App />);
+    await screen.findByText("Converged");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show previous points" }),
+    );
+    const color = () =>
+      screen.getByRole("img").querySelector("rect")!.getAttribute("fill");
+    const colors = [color()];
+    for (let i = 2; i <= 7; i++) {
+      fireEvent.change(screen.getByLabelText("Iteration"), {
+        target: { value: String(i) },
+      });
+      colors.push(color());
+    }
+    expect(new Set(colors.slice(0, 6)).size).toBe(6);
+    expect(colors[6]).toBe(colors[0]);
+    const trail = () =>
+      Array.from(
+        screen.getByRole("img").querySelectorAll('circle[fill="none"]'),
+        (c) => c.getAttribute("stroke"),
+      );
+    expect(trail()).toEqual(colors.slice(0, 6));
+    fireEvent.click(screen.getByText("Convergence"));
+    expect(screen.queryByText("Show previous points")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Show step 4"));
+    fireEvent.click(screen.getByText("Function plot"));
+    expect(trail()).toEqual(colors.slice(0, 3));
+  },
+);

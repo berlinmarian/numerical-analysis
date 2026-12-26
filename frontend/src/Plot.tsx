@@ -8,11 +8,26 @@ import {
   Focus,
   ChevronLeft,
   ChevronRight,
+  Square,
+  SquareCheck,
   Play,
   Pause,
 } from "lucide-react";
 import { Convergence } from "./Convergence";
 import { format, post, type Trace } from "./model";
+
+// Index by the trace, so replaying or jumping to a step always restores its color.
+const intervalColors = [
+  "#0089da",
+  "#c26700",
+  "#008477",
+  "#8053c5",
+  "#cc426e",
+  "#548424",
+];
+function stepColor(index: number) {
+  return intervalColors[index % intervalColors.length];
+}
 
 function ticks(min: number, max: number, count: number) {
   const raw = (max - min) / count;
@@ -50,6 +65,8 @@ export function Plot({
   const span = first.b - first.a;
   const [zoom, setZoom] = useState(0);
   const [track, setTrack] = useState(false);
+  const [showPrevious, setShowPrevious] = useState(false);
+  const color = stepColor(index);
   const [convergence, setConvergence] = useState(false);
   const [hover, setHover] = useState<number>();
   const [size, setSize] = useState({ width: 640, height: 300 });
@@ -256,8 +273,8 @@ export function Plot({
                 y="0"
                 width={Math.max(1, X(step.b) - X(step.a))}
                 height={h}
-                fill="#31affc"
-                opacity=".14"
+                fill={color}
+                opacity=".17"
               />
               <path stroke="#637989" d={`M0 ${h / 2}H${w} M${axisY} 0V${h}`} />
               {xTicks.map(
@@ -301,7 +318,7 @@ export function Plot({
                 <g key={i}>
                   <path
                     d={`M${X(v)} 0V${h}`}
-                    stroke="#0089da"
+                    stroke={color}
                     strokeDasharray="5 4"
                     strokeWidth="1.4"
                   />
@@ -309,6 +326,7 @@ export function Plot({
                     <text
                       textAnchor="middle"
                       className="bound"
+                      style={{ fill: color }}
                       x={X(v) + (i ? -11 : 11)}
                       y="19"
                     >
@@ -329,14 +347,6 @@ export function Plot({
                 strokeDasharray="3 3"
                 d={`M${x} ${h / 2}V${y}`}
               />
-              <circle
-                cx={x}
-                cy={y}
-                r="5.5"
-                fill="#111b24"
-                stroke="white"
-                strokeWidth="2"
-              />
               {hover != null && hovered != null && (
                 <g>
                   <path
@@ -352,6 +362,39 @@ export function Plot({
                   />
                 </g>
               )}
+              {showPrevious &&
+                steps.slice(0, index).map((previous, i) => {
+                  if (
+                    previous.x < min ||
+                    previous.x > max ||
+                    Math.abs(previous.fx) > extent
+                  )
+                    return null;
+                  return (
+                    <circle
+                      key={i}
+                      cx={X(previous.x)}
+                      cy={Y(previous.fx)}
+                      r="4"
+                      fill="none"
+                      stroke={stepColor(i)}
+                      strokeWidth="2"
+                    >
+                      <title>
+                        Step {i + 1} · ({previous.x}, {previous.fx})
+                      </title>
+                    </circle>
+                  );
+                })}
+              <circle cx={x} cy={y} r="7.5" fill={color} />
+              <circle
+                cx={x}
+                cy={y}
+                r="5.5"
+                fill="#111b24"
+                stroke="white"
+                strokeWidth="2"
+              />
             </svg>
             {failed ? (
               <span className="tip">Plot unavailable</span>
@@ -368,7 +411,10 @@ export function Plot({
             ) : (
               <div className="legend">
                 <span>f(x)</span>
-                <span>Interval</span>
+                <span className="interval-key">
+                  <i aria-hidden="true" style={{ color }} />
+                  Interval
+                </span>
                 <span>{endpoint ? "Root" : "Midpoint"}</span>
               </div>
             )}
@@ -422,6 +468,16 @@ export function Plot({
             </>
           )}
         </span>
+        {!convergence && !single && (
+          <button
+            className="previous-points"
+            aria-pressed={showPrevious}
+            onClick={() => setShowPrevious(!showPrevious)}
+          >
+            {showPrevious ? <SquareCheck /> : <Square />}
+            Show previous points
+          </button>
+        )}
       </div>
     </section>
   );
