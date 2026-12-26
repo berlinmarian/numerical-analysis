@@ -34,6 +34,17 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 - Bisection adds `a`, `b`, `fa`, `fb`, `width` and `bound`. Newton-Raphson adds `dfx` (slope), `dx` (change from the previous x) and `next` (accepted next x). Try `abs(dx) > 0.1` in the default Newton-Raphson example to stop at step 2.
 - A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. Recalculating reuses them. **Reset** clears them.
 
+## Branch and compare experiments
+
+1. In the default Bisection experiment, select step 4 or use the residual increase breakpoint. Click **Branch from step 4** below the plot or debugger.
+2. Choose **Newton-Raphson Method** under **Branch method**. The selected midpoint becomes x₀ = 1.8125. Keep the default tolerance and click **Run branch**.
+3. Compare the stop reasons, iteration counts and final estimates. The source takes 16 more steps after step 4. The branch takes three updates. Each method uses its own stopping criterion, so equal tolerance settings do not guarantee equal accuracy.
+4. Click the comparison graph or move the offset slider. Offset 0 pairs the selected source point with the first evaluated branch point. Both curves use |f(x)| on a shared logarithmic scale. A zero residual has its own row. Each curve ends at its own last point.
+
+The function stays fixed. A Bisection branch starts with the selected bracket. When switching from Newton-Raphson to Bisection, the form suggests bounds only if a neighboring estimate has the opposite sign or one point is a root. Otherwise enter a suitable interval. Check continuity before using a sign change.
+
+Each successful **Run branch** adds a separate entry to **Saved branches**, including its origin step and inputs. Closing the panel keeps these runs in memory. Changing the source inputs, rerunning the source, resetting, reloading or leaving the page clears them.
+
 ## Run locally
 
 Use the .NET 10 SDK, Node.js 22.12+ and npm. On macOS or Linux, run these commands from the repository root.

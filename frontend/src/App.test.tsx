@@ -207,3 +207,53 @@ it("respects table breakpoints and cancels active timers when the user selects a
   fireEvent.click(screen.getByText("Debugger"));
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
+
+it("keeps the source and breakpoints intact after an invalid branch, retry and reset", async () => {
+  render(<App />);
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByText("Debugger"));
+  fireEvent.click(screen.getByLabelText("Breakpoint at step 2"));
+  fireEvent.click(screen.getByText("Next breakpoint"));
+  fireEvent.click(screen.getByText("Branch from step 2"));
+  const lower = screen.getByLabelText("Branch Lower bound (a)");
+  expect(lower).toHaveProperty("value", "1.5");
+  fireEvent.change(lower, { target: { value: "3" } });
+  fireEvent.click(screen.getByText("Run branch"));
+  await screen.findByText("Use a < b");
+  expect(screen.queryByLabelText("Saved branches")).toBeNull();
+  expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "2");
+  expect(
+    screen.getByLabelText("Breakpoint at step 2").getAttribute("aria-pressed"),
+  ).toBe("true");
+  fireEvent.change(lower, { target: { value: "1.4" } });
+  fireEvent.click(screen.getByText("Run branch"));
+  await screen.findByText("Run comparison");
+  expect(
+    screen.getByRole("spinbutton", { name: "Lower bound (a)" }),
+  ).toHaveProperty("value", "1");
+  fireEvent.click(screen.getByText("Reset"));
+  await screen.findByRole("table");
+  expect(screen.queryByLabelText("Saved branches")).toBeNull();
+});
+
+it("ignores a late response after changing branch settings", async () => {
+  render(<App />);
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByText("Branch from step 1"));
+  let resolve!: (r: Response) => void;
+  const late = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  vi.mocked(fetch).mockReturnValueOnce(late);
+  fireEvent.click(screen.getByText("Run branch"));
+  fireEvent.change(screen.getByLabelText("Branch Max iterations"), {
+    target: { value: "5" },
+  });
+  resolve(Response.json(trace));
+  await late;
+  fireEvent.click(screen.getByText("Run branch"));
+  await screen.findByText("Run comparison");
+  expect(
+    screen.getByLabelText("Saved branches").querySelectorAll("option"),
+  ).toHaveLength(2);
+});

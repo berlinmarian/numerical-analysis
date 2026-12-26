@@ -29,12 +29,16 @@ import {
   initial,
   format,
   measure,
-  post,
+  calculate,
+  methods,
+  iterations,
   type Fields,
   type Calculation,
   type Step,
   type NewtonStep,
 } from "./model";
+import { Parameters } from "./Parameters";
+import { Branches } from "./Branches";
 import { NewtonGuide, newtonWarnings } from "./Newton";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
@@ -44,17 +48,6 @@ import { Plot } from "./Plot";
 import "./style.css";
 import "./debugger.css";
 
-const methods = {
-  bisection: "Bisection Method",
-  "newton-raphson": "Newton-Raphson Method",
-};
-const labels = {
-  x0: "Starting value (x₀)",
-  a: "Lower bound (a)",
-  b: "Upper bound (b)",
-  tolerance: "Tolerance (ε)",
-  limit: "Max iterations",
-};
 const warnings: Record<string, string> = {
   "Iteration limit":
     "Increase the iteration limit or use a larger tolerance. The last estimate is shown above.",
@@ -158,9 +151,7 @@ function Results({
         </div>
         <div>
           Iterations
-          <strong>
-            {endpoint ? 0 : newton ? steps.length - 1 : steps.length}
-          </strong>
+          <strong>{iterations(trace)}</strong>
         </div>
       </section>
       {warning && <div role="alert">{warning}</div>}
@@ -241,9 +232,6 @@ export function App() {
     location.pathname.replace(/\/$/, "") === "/methods/newton-raphson";
   const method = newton ? "newton-raphson" : "bisection";
   const title = methods[method];
-  const inputs = newton
-    ? (["x0", "tolerance", "limit"] as const)
-    : (["a", "b", "tolerance", "limit"] as const);
   const [fields, setFields] = useState(initial);
   const [run, setRun] = useState<{
     fn: string;
@@ -269,12 +257,7 @@ export function App() {
     setBusy(true);
     setError("");
     try {
-      const trace = await post<Calculation>(method, {
-        function: values.function,
-        ...(newton ? { x0: +values.x0 } : { a: +values.a, b: +values.b }),
-        tolerance: +values.tolerance,
-        limit: +values.limit,
-      });
+      const trace = await calculate(method, values);
       if (request.current !== id) return;
       setRun({ trace, fn: values.function, id });
     } catch (e) {
@@ -424,23 +407,7 @@ export function App() {
                 />
                 <Preview key={fields.function} expression={fields.function} />
               </div>
-              {inputs.map((k) => (
-                <label
-                  key={k}
-                  className={k === "x0" ? "start-value" : undefined}
-                >
-                  {labels[k]}
-                  <input
-                    required
-                    type="number"
-                    step={k === "limit" ? 1 : "any"}
-                    min={k === "limit" ? 1 : undefined}
-                    max={k === "limit" ? 500 : undefined}
-                    value={fields[k]}
-                    onChange={(e) => edit(k, e.target.value)}
-                  />
-                </label>
-              ))}
+              <Parameters method={method} fields={fields} edit={edit} />
               <div className="actions">
                 <button className="run" disabled={busy}>
                   <Play fill="currentColor" />
@@ -499,6 +466,14 @@ export function App() {
                 }}
               />
             )}
+            <Branches
+              key={run.id}
+              method={method}
+              fields={fields}
+              trace={run.trace}
+              index={index}
+              select={select}
+            />
             <Explanation
               step={run.trace.steps[index]}
               status={run.trace.status}
@@ -506,7 +481,11 @@ export function App() {
               index={index}
               tolerance={+fields.tolerance}
             />
-            <Results key={run.id} trace={run.trace} playback={playback} />
+            <Results
+              key={"results-" + run.id}
+              trace={run.trace}
+              playback={playback}
+            />
           </>
         )}
       </main>
@@ -599,6 +578,14 @@ export function App() {
               </p>
             </>
           )}
+          <h3>Experiment branching</h3>
+          <p>
+            Choose a step, then select <b>Branch from step</b>. Keep the
+            function and change the method or parameters. Run a branch to
+            compare residuals from that step onward. The original calculation
+            stays intact. Saved branches last until you edit or rerun the
+            source, reset or leave this page.
+          </p>
           <h3>Numerical debugger</h3>
           <p>
             Open Debugger to inspect the recorded steps. Click a circle in

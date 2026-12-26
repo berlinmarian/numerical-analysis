@@ -70,3 +70,39 @@ export const newtonExamples = [
 export function measure(step: Step | NewtonStep) {
   return "bound" in step ? step.bound : Math.abs(step.fx);
 }
+
+export const methods = {
+  bisection: "Bisection Method",
+  "newton-raphson": "Newton-Raphson Method",
+};
+export const labels = {
+  x0: "Starting value (x₀)",
+  a: "Lower bound (a)",
+  b: "Upper bound (b)",
+  tolerance: "Tolerance (ε)",
+  limit: "Max iterations",
+};
+export type Method = keyof typeof methods;
+export function calculate(
+  method: Method,
+  values: Fields,
+  signal?: AbortSignal,
+) {
+  return post<Calculation>(
+    method,
+    {
+      function: values.function,
+      ...(method === "newton-raphson"
+        ? { x0: +values.x0 }
+        : { a: +values.a, b: +values.b }),
+      tolerance: +values.tolerance,
+      limit: +values.limit,
+    },
+    signal,
+  );
+}
+
+export function iterations(trace: Calculation) {
+  if (trace.status === "Endpoint root") return 0;
+  return trace.steps.length - ("dfx" in trace.steps[0] ? 1 : 0);
+}

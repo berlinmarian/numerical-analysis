@@ -259,3 +259,102 @@ it.skipIf(!origin)(
     }
   },
 );
+
+it.skipIf(!origin)(
+  "compares a Newton branch with the remaining source trace and recalls multiple runs",
+  async () => {
+    render(<App />);
+    await screen.findByText("Converged");
+    fireEvent.click(screen.getByLabelText("Show step 4"));
+    fireEvent.click(screen.getByText("Branch from step 4"));
+    const target = screen.getByLabelText("Branch method");
+    fireEvent.change(target, { target: { value: "newton-raphson" } });
+    expect(screen.getByLabelText("Branch Starting value (x₀)")).toHaveProperty(
+      "value",
+      "1.8125",
+    );
+    fireEvent.click(screen.getByText("Run branch"));
+    const panel = await screen.findByRole("region", {
+      name: "Experiment comparison",
+    });
+    const lines = panel.querySelectorAll("polyline");
+    expect(lines).toHaveLength(2);
+    const points = Array.from(lines, (l) =>
+      l.getAttribute("points")!.split(" "),
+    );
+    expect(points[0]).toHaveLength(17);
+    expect(points[1][0]).toEqual(points[0][0]);
+    expect(panel.textContent).toContain("Source · Step 4");
+    expect(panel.textContent).toContain("Branch · Step 1");
+    fireEvent.change(screen.getByLabelText("Comparison offset"), {
+      target: { value: "16" },
+    });
+    expect(panel.textContent).toContain("Source · Step 20");
+    expect(panel.textContent).toContain("Branch · Finished");
+    expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "4");
+    fireEvent.change(target, { target: { value: "bisection" } });
+    expect(screen.getByLabelText("Branch Lower bound (a)")).toHaveProperty(
+      "value",
+      "1.75",
+    );
+    expect(screen.getByLabelText("Branch Upper bound (b)")).toHaveProperty(
+      "value",
+      "1.875",
+    );
+    fireEvent.change(screen.getByLabelText("Branch Max iterations"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByText("Run branch"));
+    await screen.findByText("Iteration limit");
+    fireEvent.click(screen.getByLabelText("Close branch"));
+    fireEvent.click(screen.getByLabelText("Show step 6"));
+    fireEvent.change(screen.getByLabelText("Saved branches"), {
+      target: { value: "0" },
+    });
+    expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "4");
+    expect(screen.getByLabelText("Branch method")).toHaveProperty(
+      "value",
+      "newton-raphson",
+    );
+    expect(screen.getByLabelText("Branch Max iterations")).toHaveProperty(
+      "value",
+      "100",
+    );
+  },
+);
+
+it.skipIf(!origin)(
+  "runs Bisection from a Newton step without inventing a bracket",
+  async () => {
+    history.replaceState(null, "", "/methods/newton-raphson");
+    try {
+      render(<App />);
+      await screen.findByText("Converged");
+      fireEvent.click(screen.getByText("Branch from step 1"));
+      fireEvent.change(screen.getByLabelText("Branch method"), {
+        target: { value: "bisection" },
+      });
+      expect(screen.getByLabelText("Branch Lower bound (a)")).toHaveProperty(
+        "value",
+        "",
+      );
+      fireEvent.change(screen.getByLabelText("Branch Lower bound (a)"), {
+        target: { value: "1" },
+      });
+      fireEvent.change(screen.getByLabelText("Branch Upper bound (b)"), {
+        target: { value: "2" },
+      });
+      fireEvent.click(screen.getByText("Run branch"));
+      const comparison = await screen.findByRole("region", {
+        name: "Experiment comparison",
+      });
+      expect(comparison.textContent).toContain("Total iterations320");
+      expect(screen.getByLabelText("Starting value (x₀)")).toHaveProperty(
+        "value",
+        "2",
+      );
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  },
+);
