@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+node_modules/
+dist/
+.DS_Store
+.idea/
+*.user
+*.tsbuildinfo
+
+# Local work log and agent instructions
+/working-history/
+/AGENTS.md

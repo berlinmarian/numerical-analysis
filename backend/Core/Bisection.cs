@@ -1,0 +1,52 @@
+namespace NumericalAnalysis;
+
+public record Experiment(string Function, double A, double B, double Tolerance, int Limit);
+public record Step(double A, double B, double X, double Fx, double Bound);
+public record Trace(string Status, Step[] Steps);
+
+public static class Bisection
+{
+    public static Trace Run(Experiment input, Func<double, double> function)
+    {
+        var (_, a, b, tolerance, limit) = input;
+        if (!(a < b) || Math.Max(Math.Abs(a), Math.Abs(b)) > 1e12)
+            throw new ArgumentException("Use a < b with both endpoints between −10¹² and 10¹².");
+        if (!(tolerance > 0) || !double.IsFinite(tolerance) || limit is < 1 or > 500)
+            throw new ArgumentException("Use a positive tolerance and 1 to 500 iterations.");
+
+        double Evaluate(double x)
+        {
+            var y = function(x);
+            return double.IsFinite(y) ? y : throw new ArgumentException(
+                FormattableString.Invariant($"f(x) is undefined or overflows at x = {x:G10}. Check the interval."));
+        }
+
+        var fa = Evaluate(a);
+        var fb = Evaluate(b);
+        if (fa == 0 || fb == 0)
+            return new("Endpoint root", [new(a, b, fa == 0 ? a : b, 0, 0)]);
+        if (Math.Sign(fa) == Math.Sign(fb))
+            throw new ArgumentException(FormattableString.Invariant(
+                $"f(a) = {fa:G6} and f(b) = {fb:G6} have the same sign. Choose endpoints with opposite signs."));
+
+        List<Step> steps = [];
+        for (var i = 0; i < limit; i++)
+        {
+            var x = a + (b - a) / 2;
+            var fx = Evaluate(x);
+            var bound = Math.Max(x - a, b - x);
+            steps.Add(new(a, b, x, fx, fx == 0 ? 0 : bound));
+            if (fx == 0) return new("Exact root", [.. steps]);
+            if (bound <= tolerance)
+            {
+                // A shrinking bracket alone cannot exclude a pole.
+                var suspect = Math.Abs(fx) > Math.Max(Math.Abs(fa), Math.Abs(fb));
+                return new(suspect ? "Check continuity" : "Converged", [.. steps]);
+            }
+            if (x == a || x == b) return new("Precision limit", [.. steps]);
+            if (Math.Sign(fx) == Math.Sign(fa)) (a, fa) = (x, fx);
+            else (b, fb) = (x, fx);
+        }
+        return new("Iteration limit", [.. steps]);
+    }
+}

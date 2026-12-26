@@ -1,0 +1,461 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  Download,
+  List,
+  Menu,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Table2,
+  X,
+} from "lucide-react";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import {
+  examples,
+  initial,
+  format,
+  post,
+  type Fields,
+  type Trace,
+} from "./model";
+import { Plot } from "./Plot";
+import "./style.css";
+
+const labels = {
+  a: "Lower bound (a)",
+  b: "Upper bound (b)",
+  tolerance: "Tolerance (ε)",
+  limit: "Max iterations",
+};
+const warnings: Record<string, string> = {
+  "Iteration limit":
+    "Increase the iteration limit or use a larger tolerance. The last estimate is shown below.",
+  "Precision limit":
+    "No distinct midpoint is representable at this precision. Try a larger tolerance.",
+  "Check continuity":
+    "The interval shrank but the residual grew. Check for a discontinuity before using this estimate.",
+};
+
+function Results({
+  trace,
+  index,
+  select,
+}: {
+  trace: Trace;
+  index: number;
+  select: (i: number) => void;
+}) {
+  const { steps, status } = trace;
+  const last = steps[steps.length - 1],
+    endpoint = status === "Endpoint root";
+  const warning = warnings[status];
+  const csv = [
+    "iteration,a,b,x,f(x),error_bound",
+    ...steps.map((s, i) =>
+      [endpoint ? 0 : i + 1, s.a, s.b, s.x, s.fx, s.bound].join(","),
+    ),
+  ].join("\n");
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current!;
+    const row = box.querySelector<HTMLElement>("[aria-current=true]")!;
+    if (
+      row.offsetTop < box.scrollTop + 40 ||
+      row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight
+    )
+      box.scrollTop = row.offsetTop - 80;
+  }, [index]);
+  return (
+    <>
+      <section
+        className="panel summary"
+        aria-label="Final result"
+        aria-live="polite"
+      >
+        <div>
+          Status
+          <strong className={warning ? "warning" : "success"}>
+            {warning ? <CircleAlert /> : <CircleCheck />}
+            {status}
+          </strong>
+        </div>
+        <div>
+          Root estimate
+          <strong title={String(last.x)}>{format(last.x, 10)}</strong>
+        </div>
+        <div>
+          f(x) at estimate
+          <strong title={String(last.fx)}>{format(last.fx)}</strong>
+        </div>
+        <div>
+          Error bound
+          <strong title={String(last.bound)}>{format(last.bound)}</strong>
+        </div>
+        <div>
+          Iterations<strong>{endpoint ? 0 : steps.length}</strong>
+        </div>
+      </section>
+      {warning && <div role="alert">{warning}</div>}
+      <section className="panel history">
+        <div className="bar">
+          <h2>
+            <Table2 />
+            Iteration history
+          </h2>
+          <a
+            download="bisection.csv"
+            href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}
+          >
+            <Download />
+            Export CSV
+          </a>
+        </div>
+        <div className="scroll" ref={scroller}>
+          <table>
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Lower (a)</th>
+                <th>Upper (b)</th>
+                <th>{endpoint ? "Root" : "Midpoint"} (x)</th>
+                <th>f(x)</th>
+                <th>Error bound</th>
+              </tr>
+            </thead>
+            <tbody>
+              {steps.map((s, i) => (
+                <tr
+                  key={i}
+                  aria-current={index === i}
+                  onClick={() => select(i)}
+                >
+                  <td>
+                    <button aria-label={"Show step " + (endpoint ? 0 : i + 1)}>
+                      {endpoint ? 0 : i + 1}
+                    </button>
+                  </td>
+                  {[s.a, s.b, s.x, s.fx, s.bound].map((v, j) => (
+                    <td title={String(v)} key={j}>
+                      {format(v, 10)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function App() {
+  const [fields, setFields] = useState(initial);
+  const [run, setRun] = useState<{ fn: string; trace: Trace; id: number }>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [index, select] = useState(0);
+  const [open, setOpen] = useState(false);
+  const guide = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
+
+  async function solve(values: Fields) {
+    const id = ++request.current;
+    setFields(values);
+    setBusy(true);
+    setError("");
+    try {
+      const trace = await post<Trace>("bisection", {
+        function: values.function,
+        a: +values.a,
+        b: +values.b,
+        tolerance: +values.tolerance,
+        limit: +values.limit,
+      });
+      if (request.current !== id) return;
+      setRun({ trace, fn: values.function, id });
+      select(0);
+    } catch (e) {
+      if (request.current !== id) return;
+      setRun(undefined);
+      setError(e instanceof Error ? e.message : "Calculation failed.");
+    } finally {
+      if (request.current === id) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void solve(initial);
+    function outside(e: PointerEvent) {
+      if (!picker.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+
+  function edit(key: keyof Fields, value: string) {
+    setFields({ ...fields, [key]: value });
+    setError("");
+    setRun(undefined);
+    request.current++;
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <header>
+        <nav>
+          <button
+            aria-label="Open methods"
+            title="Methods"
+            onClick={() => menu.current?.showModal()}
+          >
+            <Menu />
+          </button>
+          <img width="33" height="33" src="/mark.svg" alt="" />
+          <span>Numerical Analysis</span>
+          <a
+            href="https://github.com/berlinmarian/numerical-analysis"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub <ArrowUpRight />
+          </a>
+        </nav>
+      </header>
+      <main>
+        <div className="heading">
+          <div>
+            <div className="category">Root finding</div>
+            <h1>Bisection Method</h1>
+          </div>
+          <button
+            className="outline"
+            onClick={() => guide.current?.showModal()}
+          >
+            <BookOpen />
+            Method guide
+          </button>
+        </div>
+        <div className="work">
+          <form
+            className="panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void solve(fields);
+            }}
+          >
+            <div className="bar">
+              <h2>
+                <SlidersHorizontal />
+                Parameters
+              </h2>
+              <div ref={picker}>
+                <button
+                  type="button"
+                  className="examples"
+                  aria-expanded={open}
+                  onClick={() => setOpen(!open)}
+                >
+                  Examples <ChevronDown />
+                </button>
+                {open && (
+                  <div className="dropdown">
+                    {examples.map((ex) => (
+                      <button
+                        type="button"
+                        key={ex.function}
+                        onClick={() => {
+                          setOpen(false);
+                          void solve({ ...initial, ...ex });
+                        }}
+                      >
+                        {ex.function}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="inputs">
+              <div className="function">
+                <label htmlFor="fn">Function f(x)</label>
+                <button
+                  aria-label="Function syntax"
+                  title="Function syntax"
+                  type="button"
+                  onClick={() => guide.current?.showModal()}
+                >
+                  <CircleHelp />
+                </button>
+                <input
+                  id="fn"
+                  required
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={fields.function}
+                  maxLength={160}
+                  onChange={(e) => edit("function", e.target.value)}
+                />
+              </div>
+              {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+                <label key={k}>
+                  {labels[k]}
+                  <input
+                    required
+                    type="number"
+                    step={k === "limit" ? 1 : "any"}
+                    min={k === "limit" ? 1 : undefined}
+                    max={k === "limit" ? 500 : undefined}
+                    value={fields[k]}
+                    onChange={(e) => edit(k, e.target.value)}
+                  />
+                </label>
+              ))}
+              <div className="actions">
+                <button className="run" disabled={busy}>
+                  <Play fill="currentColor" />
+                  {busy ? "Calculating…" : "Run calculation"}
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => void solve(initial)}
+                >
+                  <RotateCcw />
+                  Reset
+                </button>
+              </div>
+            </div>
+          </form>
+          {run ? (
+            <Plot
+              key={run.id}
+              fn={run.fn}
+              trace={run.trace}
+              index={index}
+              select={select}
+            />
+          ) : (
+            <section className="panel empty">
+              {error ? (
+                <div role="alert">
+                  <CircleAlert />
+                  {error}
+                </div>
+              ) : (
+                <p>
+                  {busy
+                    ? "Calculating…"
+                    : "Run the calculation to plot your function and inspect each step."}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+        {run && (
+          <Results
+            key={run.id}
+            trace={run.trace}
+            index={index}
+            select={select}
+          />
+        )}
+      </main>
+      <dialog
+        className="drawer"
+        ref={menu}
+        aria-label="Methods"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) menu.current?.close();
+        }}
+      >
+        <div>
+          <div className="bar">
+            <h2>
+              <List />
+              Methods
+            </h2>
+            <button aria-label="Close" onClick={() => menu.current?.close()}>
+              <X />
+            </button>
+          </div>
+          <a
+            aria-current="page"
+            href="/methods/bisection"
+            onClick={(e) => {
+              e.preventDefault();
+              history.replaceState(null, "", "/methods/bisection");
+              menu.current?.close();
+            }}
+          >
+            Bisection Method
+            <Check />
+          </a>
+        </div>
+      </dialog>
+      <dialog ref={guide} aria-label="Method guide">
+        <div className="bar">
+          <h2>
+            <BookOpen />
+            Bisection Method
+          </h2>
+          <button aria-label="Close" onClick={() => guide.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <article>
+          <h3>Function syntax</h3>
+          <p>
+            Use x, pi, e, parentheses and + − * / ^. Write multiplication
+            explicitly, as in <code>2*x</code>. Use a decimal point and radians.
+          </p>
+          <code>sin, cos, tan, sqrt, abs, exp, ln, log</code>
+          <p>Both ln and log are natural logarithms.</p>
+          <h3>How the interval shrinks</h3>
+          <p>
+            Choose a continuous function on [a, b] with opposite signs at the
+            endpoints. A jump or pole can look like a root. Check continuity
+            yourself.
+          </p>
+          <code>x = (a + b) / 2</code>
+          <p>
+            Evaluate f(x) at the midpoint. Keep the half with opposite endpoint
+            signs. If f(x) is zero, stop.
+          </p>
+          <h3>Reading the results</h3>
+          <p>
+            The error bound is the maximum distance from the midpoint to either
+            endpoint. Stop when it falls to the tolerance or below. The residual
+            f(x) measures how close the function value is to zero.
+          </p>
+          <p>
+            The summary shows the final estimate. Select a table row or drag the
+            slider to inspect an earlier step. Use <b>Follow interval</b> to
+            zoom into the active bracket.
+          </p>
+        </article>
+      </dialog>
+    </>
+  );
+}

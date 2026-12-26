@@ -1,0 +1,44 @@
+export type Step = {
+  a: number;
+  b: number;
+  x: number;
+  fx: number;
+  bound: number;
+};
+export type Trace = { steps: Step[]; status: string };
+export const examples = [
+  { function: "x^3 - 4*x + 1", a: "1", b: "2" },
+  { function: "cos(x) - x", a: "0", b: "1" },
+  { function: "x^2 - 2", a: "1", b: "2" },
+  { function: "exp(-x) - x", a: "0", b: "1" },
+  { function: "log(x) - 1", a: "2", b: "4" },
+];
+export const initial = { ...examples[0], tolerance: "0.000001", limit: "100" };
+export type Fields = typeof initial;
+
+export async function post<T>(
+  path: string,
+  data: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    signal,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      body?.error ||
+        "Calculation unavailable. Check the inputs and API connection.",
+    );
+  }
+  return response.json();
+}
+
+export function format(n: number, digits = 8) {
+  if (n === 0) return "0";
+  if (Math.abs(n) < 1e-5 || Math.abs(n) >= 1e8) return n.toExponential(4);
+  return String(+n.toPrecision(digits));
+}
