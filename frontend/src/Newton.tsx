@@ -1,22 +1,5 @@
 import { Formula } from "./Formula";
-import { format, type NewtonStep } from "./model";
-
-export const newtonWarnings: Record<string, string> = {
-  "Zero derivative":
-    "The tangent is horizontal. Try a starting value with a nonzero slope.",
-  "Undefined slope":
-    "The derivative is undefined or non-finite here. Choose a smooth starting point.",
-  "Cycle detected":
-    "The same x has been visited twice. Further updates would repeat the cycle. Try another starting value.",
-  "Domain error":
-    "The tangent leads to a point where f(x) is undefined or overflows. Try a different starting value.",
-  "Precision limit":
-    "The update rounds back to the same x before the residual reaches tolerance.",
-  "Range limit":
-    "The next estimate is non-finite or outside the supported range of ±10¹². Check the slope and starting value.",
-  "Iteration limit":
-    "The residual is still above tolerance. Check the convergence plot before increasing the limit.",
-};
+import { isSuccess, format, type NewtonStep } from "./model";
 
 export function NewtonExplanation({
   step,
@@ -54,11 +37,11 @@ export function NewtonExplanation({
             <code>x = {next}</code>
             <p>Next x − x = {format(next - x)}</p>
           </>
-        ) : newtonWarnings[status] ? (
+        ) : !isSuccess(status) ? (
           <p>
             {status === "Cycle detected"
               ? "This point repeats an earlier step."
-              : "No further update was accepted. See the final result below."}
+              : "No further update was accepted. See the run diagnosis above."}
           </p>
         ) : (
           <>

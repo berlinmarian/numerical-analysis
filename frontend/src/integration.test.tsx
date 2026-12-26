@@ -115,6 +115,16 @@ it.skipIf(!origin)(
     });
     fireEvent.click(screen.getByText("Run calculation"));
     await screen.findByText("Check continuity");
+    fireEvent.click(screen.getByRole("button", { name: "Prepare retry" }));
+    expect(screen.getByLabelText("Branch Lower bound (a)")).toHaveProperty(
+      "value",
+      "",
+    );
+    expect(screen.getByLabelText("Branch Upper bound (b)")).toHaveProperty(
+      "value",
+      "",
+    );
+    expect(screen.queryByLabelText("Experiment comparison")).toBeNull();
     expect(screen.queryByText("Root estimate")).toBeNull();
     expect(
       screen.getByRole("columnheader", { name: "Interval radius" }),
@@ -273,7 +283,7 @@ it.skipIf(!origin)(
       "value",
       "1.8125",
     );
-    fireEvent.click(screen.getByText("Run branch"));
+    fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
     const panel = await screen.findByRole("region", {
       name: "Experiment comparison",
     });
@@ -304,7 +314,7 @@ it.skipIf(!origin)(
     fireEvent.change(screen.getByLabelText("Branch Max iterations"), {
       target: { value: "2" },
     });
-    fireEvent.click(screen.getByText("Run branch"));
+    fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
     await screen.findByText("Iteration limit");
     fireEvent.click(screen.getByLabelText("Close branch"));
     fireEvent.click(screen.getByLabelText("Show step 6"));
@@ -344,7 +354,7 @@ it.skipIf(!origin)(
       fireEvent.change(screen.getByLabelText("Branch Upper bound (b)"), {
         target: { value: "2" },
       });
-      fireEvent.click(screen.getByText("Run branch"));
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
       const comparison = await screen.findByRole("region", {
         name: "Experiment comparison",
       });
@@ -352,6 +362,122 @@ it.skipIf(!origin)(
       expect(screen.getByLabelText("Starting value (x₀)")).toHaveProperty(
         "value",
         "2",
+      );
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it.skipIf(!origin)(
+  "inspects a cycle and recovers in an independent branch after review",
+  async () => {
+    history.replaceState(null, "", "/methods/newton-raphson");
+    try {
+      render(<App />);
+      await screen.findByText("Converged");
+      fireEvent.click(screen.getByText("Examples"));
+      fireEvent.click(screen.getByRole("button", { name: "x^3 - 2*x + 2" }));
+      const issue = await screen.findByLabelText("Run diagnosis");
+      expect(issue.textContent).toContain("Cycle detected · Step 3");
+      fireEvent.click(screen.getByText("Inspect step 3"));
+      expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "3");
+      fireEvent.click(screen.getByText("Cycle start · Step 1"));
+      expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "1");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare retry" }));
+      expect(
+        screen.getByLabelText("Branch Starting value (x₀)"),
+      ).toHaveProperty("value", "-1");
+      expect(screen.queryByLabelText("Experiment comparison")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+      const comparison = await screen.findByLabelText("Experiment comparison");
+      expect(comparison.textContent).toContain("Cycle detectedConverged");
+      expect(comparison.textContent).toContain("-1.76929");
+      expect(
+        screen.getByRole("spinbutton", { name: "Starting value (x₀)" }),
+      ).toHaveProperty("value", "0");
+      expect(screen.getByLabelText("Final result").textContent).toContain(
+        "Cycle detected",
+      );
+      fireEvent.change(screen.getByLabelText("Branch Starting value (x₀)"), {
+        target: { value: "0" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+      expect(
+        (await screen.findByLabelText("Branch diagnosis")).textContent,
+      ).toContain("Cycle detected");
+      fireEvent.click(screen.getByText("Reset"));
+      await screen.findByText("Converged");
+      expect(screen.queryByLabelText("Run diagnosis")).toBeNull();
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it.skipIf(!origin)(
+  "retries Bisection from the final bracket at the requested accuracy",
+  async () => {
+    render(<App />);
+    await screen.findByText("Converged");
+    fireEvent.change(screen.getByLabelText("Max iterations"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByText("Run calculation"));
+    await screen.findByText("Iteration limit");
+    fireEvent.click(screen.getByRole("button", { name: "Prepare retry" }));
+    expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "2");
+    expect(screen.getByLabelText("Branch Lower bound (a)")).toHaveProperty(
+      "value",
+      "1.5",
+    );
+    expect(screen.getByLabelText("Branch Max iterations")).toHaveProperty(
+      "value",
+      "19",
+    );
+    expect(screen.getByLabelText("Branch Tolerance (ε)")).toHaveProperty(
+      "value",
+      "0.000001",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+    const comparison = await screen.findByLabelText("Experiment comparison");
+    expect(comparison.textContent).toContain("Iteration limitConverged");
+    expect(screen.getByLabelText("Final result").textContent).toContain(
+      "Iteration limit",
+    );
+  },
+);
+
+it.skipIf(!origin)(
+  "requires a new start after a horizontal tangent and preserves the failed source",
+  async () => {
+    history.replaceState(null, "", "/methods/newton-raphson");
+    try {
+      render(<App />);
+      await screen.findByText("Converged");
+      fireEvent.change(screen.getByLabelText("Function f(x)"), {
+        target: { value: "x^2 - 2" },
+      });
+      fireEvent.change(screen.getByLabelText("Starting value (x₀)"), {
+        target: { value: "0" },
+      });
+      fireEvent.click(screen.getByText("Run calculation"));
+      expect(
+        (await screen.findByLabelText("Run diagnosis")).textContent,
+      ).toContain("f′(x) = 0");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare retry" }));
+      const field = screen.getByLabelText(
+        "Branch Starting value (x₀)",
+      ) as HTMLInputElement;
+      expect(field.validity.valueMissing).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+      expect(screen.queryByLabelText("Experiment comparison")).toBeNull();
+      fireEvent.change(field, { target: { value: "1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+      const result = await screen.findByLabelText("Experiment comparison");
+      expect(result.textContent).toContain("Zero derivativeConverged");
+      expect(screen.getByLabelText("Final result").textContent).toContain(
+        "Zero derivative",
       );
     } finally {
       history.replaceState(null, "", "/");

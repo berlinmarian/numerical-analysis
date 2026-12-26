@@ -8,6 +8,8 @@ import {
   type Method,
   type Fields,
 } from "./model";
+import { diagnose } from "./diagnosis";
+import { DiagnosisPanel } from "./DiagnosisPanel";
 import { Parameters } from "./Parameters";
 import { Comparison } from "./Comparison";
 import "./branches.css";
@@ -19,7 +21,7 @@ type Props = {
   index: number;
   select: (i: number) => void;
 };
-type Draft = Omit<Branch, "trace">;
+type Draft = Omit<Branch, "trace"> & { retryAdvice?: string };
 
 export function Branches({ method, fields, trace, index, select }: Props) {
   const [saved, setSaved] = useState<Branch[]>([]);
@@ -32,6 +34,9 @@ export function Branches({ method, fields, trace, index, select }: Props) {
   const editor = useRef<HTMLSelectElement>(null);
   const comparison = useRef<HTMLDivElement>(null);
   const activeBranch = active === undefined ? undefined : saved[active];
+  const issue = diagnose(trace, fields);
+  const branchIssue =
+    activeBranch && diagnose(activeBranch.trace, activeBranch.fields);
   const point = draft && trace.steps[draft.from];
 
   useEffect(() => () => request.current?.abort(), []);
@@ -48,19 +53,34 @@ export function Branches({ method, fields, trace, index, select }: Props) {
     setActive(selected);
   }
 
-  function open(selected?: number) {
+  function open(selected?: number, retry = false) {
     const branch = selected === undefined ? undefined : saved[selected];
-    const from = branch?.from ?? index;
+    const proposal = retry ? issue : undefined;
+    const from =
+      branch?.from ??
+      (proposal ? (proposal.cycleStart ?? trace.steps.length - 1) : index);
     select(from);
     change(
       branch
         ? { from, method: branch.method, fields: branch.fields }
-        : { from, method, fields: seedBranch(fields, trace, from) },
+        : {
+            from,
+            method,
+            retryAdvice: proposal?.advice,
+            fields: {
+              ...seedBranch(fields, trace, from),
+              ...proposal?.changes,
+            },
+          },
       selected,
     );
     if (!branch)
       requestAnimationFrame(() => {
-        editor.current?.focus({ preventScroll: true });
+        const missing =
+          editor.current?.form?.querySelector<HTMLInputElement>(
+            "input:invalid",
+          );
+        (missing ?? editor.current)?.focus({ preventScroll: true });
         editor.current
           ?.closest(".branch-panel")
           ?.scrollIntoView?.({ block: "nearest" });
@@ -80,7 +100,15 @@ export function Branches({ method, fields, trace, index, select }: Props) {
       );
       if (controller.signal.aborted) return;
       setActive(saved.length);
-      setSaved([...saved, { ...input, trace: result }]);
+      setSaved([
+        ...saved,
+        {
+          from: input.from,
+          method: input.method,
+          fields: input.fields,
+          trace: result,
+        },
+      ]);
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(
@@ -92,6 +120,19 @@ export function Branches({ method, fields, trace, index, select }: Props) {
   }
   return (
     <section className="branches" aria-label="Experiment branching">
+      {issue && (
+        <DiagnosisPanel
+          trace={trace}
+          issue={issue}
+          inspect={(i) => {
+            select(i);
+            document
+              .querySelector(".plot")
+              ?.scrollIntoView?.({ block: "nearest" });
+          }}
+          retry={() => open(undefined, true)}
+        />
+      )}
       <div className="branch-tools">
         <button
           type="button"
@@ -151,7 +192,11 @@ export function Branches({ method, fields, trace, index, select }: Props) {
                   ref={editor}
                   value={draft.method}
                   onChange={(e) =>
-                    change({ ...draft, method: e.target.value as Method })
+                    change({
+                      ...draft,
+                      method: e.target.value as Method,
+                      retryAdvice: undefined,
+                    })
                   }
                 >
                   {Object.entries(methods).map(([slug, name]) => (
@@ -169,6 +214,7 @@ export function Branches({ method, fields, trace, index, select }: Props) {
                   change({
                     ...draft,
                     fields: { ...draft.fields, [key]: value },
+                    retryAdvice: undefined,
                   })
                 }
               />
@@ -190,11 +236,12 @@ export function Branches({ method, fields, trace, index, select }: Props) {
                 </code>
               )}
               <p>
-                {draft.method === "newton-raphson"
-                  ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
-                  : "a" in point
-                    ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
-                    : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root."}
+                {draft.retryAdvice ??
+                  (draft.method === "newton-raphson"
+                    ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
+                    : "a" in point
+                      ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
+                      : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
               </p>
               <p>
                 Each run saves a separate branch until you edit or rerun the
@@ -214,6 +261,12 @@ export function Branches({ method, fields, trace, index, select }: Props) {
                 source={{ trace, fields, method, from: draft.from }}
                 branch={activeBranch}
               />
+              {branchIssue && (
+                <DiagnosisPanel
+                  trace={activeBranch.trace}
+                  issue={branchIssue}
+                />
+              )}
             </div>
           )}
         </div>

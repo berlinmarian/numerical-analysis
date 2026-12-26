@@ -220,3 +220,57 @@
     margin-left: 10px;
   }
 }
+.diagnosis {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 19px;
+  background: white;
+  border: 1px solid var(--line);
+  border-left: 3px solid #98410a;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+.diagnosis h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #873e0e;
+  margin: 0;
+}
+.diagnosis p {
+  margin-top: 5px;
+}
+.diagnosis strong {
+  color: var(--ink);
+  margin-right: 5px;
+}
+.diagnosis-actions {
+  display: grid;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.diagnosis-actions button {
+  height: 34px;
+  font-size: 14px;
+  padding: 0 12px;
+}
+.branch-panel .diagnosis {
+  margin: 0 14px 14px;
+}
+@media (max-width: 700px) {
+  .diagnosis {
+    display: block;
+    padding: 12px;
+  }
+  .diagnosis-actions {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .diagnosis-actions button {
+    flex: 1;
+  }
+}

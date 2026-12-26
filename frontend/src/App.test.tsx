@@ -218,7 +218,7 @@ it("keeps the source and breakpoints intact after an invalid branch, retry and r
   const lower = screen.getByLabelText("Branch Lower bound (a)");
   expect(lower).toHaveProperty("value", "1.5");
   fireEvent.change(lower, { target: { value: "3" } });
-  fireEvent.click(screen.getByText("Run branch"));
+  fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
   await screen.findByText("Use a < b");
   expect(screen.queryByLabelText("Saved branches")).toBeNull();
   expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "2");
@@ -226,7 +226,7 @@ it("keeps the source and breakpoints intact after an invalid branch, retry and r
     screen.getByLabelText("Breakpoint at step 2").getAttribute("aria-pressed"),
   ).toBe("true");
   fireEvent.change(lower, { target: { value: "1.4" } });
-  fireEvent.click(screen.getByText("Run branch"));
+  fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
   await screen.findByText("Run comparison");
   expect(
     screen.getByRole("spinbutton", { name: "Lower bound (a)" }),
@@ -245,13 +245,13 @@ it("ignores a late response after changing branch settings", async () => {
     resolve = done;
   });
   vi.mocked(fetch).mockReturnValueOnce(late);
-  fireEvent.click(screen.getByText("Run branch"));
+  fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
   fireEvent.change(screen.getByLabelText("Branch Max iterations"), {
     target: { value: "5" },
   });
   resolve(Response.json(trace));
   await late;
-  fireEvent.click(screen.getByText("Run branch"));
+  fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
   await screen.findByText("Run comparison");
   expect(
     screen.getByLabelText("Saved branches").querySelectorAll("option"),

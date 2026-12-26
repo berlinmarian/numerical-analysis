@@ -32,6 +32,7 @@ import {
   calculate,
   methods,
   iterations,
+  isSuccess,
   type Fields,
   type Calculation,
   type Step,
@@ -39,7 +40,7 @@ import {
 } from "./model";
 import { Parameters } from "./Parameters";
 import { Branches } from "./Branches";
-import { NewtonGuide, newtonWarnings } from "./Newton";
+import { NewtonGuide } from "./Newton";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
 import { Debugger } from "./Debugger";
@@ -47,15 +48,6 @@ import { usePlayback, type Playback } from "./usePlayback";
 import { Plot } from "./Plot";
 import "./style.css";
 import "./debugger.css";
-
-const warnings: Record<string, string> = {
-  "Iteration limit":
-    "Increase the iteration limit or use a larger tolerance. The last estimate is shown above.",
-  "Precision limit":
-    "No distinct midpoint is representable at this precision. Try a larger tolerance.",
-  "Check continuity":
-    "The interval shrank but the residual grew. Check for a discontinuity before using this estimate.",
-};
 
 function Results({
   trace,
@@ -70,7 +62,7 @@ function Results({
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
   const newton = "dfx" in last;
-  const warning = (newton ? newtonWarnings : warnings)[status];
+  const warning = !isSuccess(status);
   const uncertain = status === "Check continuity";
   const metric = newton
     ? "|f(x)|"
@@ -134,7 +126,7 @@ function Results({
         <div>
           {newton && warning
             ? "Last x"
-            : uncertain
+            : warning
               ? "Last midpoint"
               : "Root estimate"}
           <strong title={String(last.x)}>{estimate}</strong>
@@ -154,7 +146,6 @@ function Results({
           <strong>{iterations(trace)}</strong>
         </div>
       </section>
-      {warning && <div role="alert">{warning}</div>}
       <section className="panel history">
         <div className="bar">
           <h2>
@@ -585,6 +576,14 @@ export function App() {
             compare residuals from that step onward. The original calculation
             stays intact. Saved branches last until you edit or rerun the
             source, reset or leave this page.
+          </p>
+          <h3>Diagnosing a stopped run</h3>
+          <p>
+            Use <b>Inspect step</b> to jump to the stop. <b>Prepare retry</b>{" "}
+            opens a separate branch for review. A cycle restarts from the first
+            repeated point so both paths remain visible. Enter any missing
+            values and select <b>Run branch</b> to compare. Suggestions are
+            starting points and can fail.
           </p>
           <h3>Numerical debugger</h3>
           <p>

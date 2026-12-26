@@ -45,6 +45,18 @@ The function stays fixed. A Bisection branch starts with the selected bracket. W
 
 Each successful **Run branch** adds a separate entry to **Saved branches**, including its origin step and inputs. Closing the panel keeps these runs in memory. Changing the source inputs, rerunning the source, resetting, reloading or leaving the page clears them.
 
+## Diagnose a stopped run
+
+When a calculation returns a trace with a warning, the diagnosis shows the stopping step, the recorded values and a suggested change. **Inspect step** selects that point in the original plot and table. **Prepare retry** opens an editable branch. Review the inputs and choose **Run branch** to compare results. An unsuccessful branch gets its own diagnosis below the comparison. Input errors that produce no trace remain in the parameter form.
+
+Try the Newton-Raphson example `x^3 - 2*x + 2` from 0. The solver visits 0, 1 and 0. Step 3 repeats step 1. The retry reflects 1 across 0 to suggest −1, which converges near −1.769292 in this example. The comparison starts at the first occurrence of the repeated point so the original cycle stays visible. A different starting point can lead to a different root or another failure.
+
+- At the Bisection iteration limit, the retry starts with the last bracket. Its budget accounts for repeating the current midpoint and the estimated number of halvings needed to meet the original tolerance. Rounding and the 500-iteration cap can prevent success.
+- At the Newton-Raphson iteration limit, continuing from the last estimate is suggested only when the residual decreased on the last update and the slope is usable.
+- A possible discontinuity requires a new interval. A horizontal or undefined tangent, a domain error or a range limit requires a new starting value. A precision limit leaves tolerance blank for explicit review.
+
+No retry runs automatically. The original trace, parameters and breakpoints stay available.
+
 ## Run locally
 
 Use the .NET 10 SDK, Node.js 22.12+ and npm. On macOS or Linux, run these commands from the repository root.

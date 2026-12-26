@@ -106,3 +106,11 @@ export function iterations(trace: Calculation) {
   if (trace.status === "Endpoint root") return 0;
   return trace.steps.length - ("dfx" in trace.steps[0] ? 1 : 0);
 }
+
+export function isSuccess(status: string) {
+  return (
+    status === "Converged" ||
+    status === "Exact root" ||
+    status === "Endpoint root"
+  );
+}
