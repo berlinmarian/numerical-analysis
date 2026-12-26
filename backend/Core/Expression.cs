@@ -3,7 +3,7 @@ using Function = System.Func<double, double>;
 
 namespace NumericalAnalysis;
 
-// A bounded grammar. Compile once per experiment, then evaluate the same tree for the trace and plot.
+// Build the evaluator and formula together so their precedence and grouping always agree.
 public sealed class Expression
 {
     private readonly string source;
@@ -11,7 +11,12 @@ public sealed class Expression
 
     private Expression(string source) => this.source = source.ToLowerInvariant();
 
-    public static Function Parse(string? source)
+    private record Term(Function Evaluate, string Latex);
+
+    public static Function Parse(string? source) => Compile(source).Evaluate;
+    public static string ToLatex(string? source) => Compile(source).Latex;
+
+    private static Term Compile(string? source)
     {
         if (string.IsNullOrWhiteSpace(source) || source.Length > 160)
             throw new ArgumentException("Enter a function of x with at most 160 characters.");
@@ -41,7 +46,7 @@ public sealed class Expression
         return true;
     }
 
-    private Function Sum()
+    private Term Sum()
     {
         var result = Product();
         while (Current is '+' or '-')
@@ -49,12 +54,14 @@ public sealed class Expression
             var left = result;
             var op = source[index++];
             var right = Product();
-            result = op == '+' ? x => left(x) + right(x) : x => left(x) - right(x);
+            result = new(
+                op == '+' ? x => left.Evaluate(x) + right.Evaluate(x) : x => left.Evaluate(x) - right.Evaluate(x),
+                $"{left.Latex} {op} {right.Latex}");
         }
         return result;
     }
 
-    private Function Product()
+    private Term Product()
     {
         var result = Unary();
         while (Current is '*' or '/')
@@ -62,26 +69,28 @@ public sealed class Expression
             var left = result;
             var op = source[index++];
             var right = Unary();
-            result = op == '*' ? x => left(x) * right(x) : x => left(x) / right(x);
+            result = op == '*'
+                ? new(x => left.Evaluate(x) * right.Evaluate(x), $@"{left.Latex} \cdot {right.Latex}")
+                : new(x => left.Evaluate(x) / right.Evaluate(x), $@"\frac{{{left.Latex}}}{{{right.Latex}}}");
         }
         return result;
     }
 
-    private Function Unary()
+    private Term Unary()
     {
         if (Take('+')) return Unary();
         if (Take('-'))
         {
             var operand = Unary();
-            return x => -operand(x);
+            return new(x => -operand.Evaluate(x), "-" + operand.Latex);
         }
         var atom = Atom();
         if (!Take('^')) return atom;
         var power = Unary();
-        return x => Math.Pow(atom(x), power(x));
+        return new(x => Math.Pow(atom.Evaluate(x), power.Evaluate(x)), $"{{{atom.Latex}}}^{{{power.Latex}}}");
     }
 
-    private Function Parentheses()
+    private Term Parentheses()
     {
         if (!Take('(')) throw Error("Expected '('.");
         var inner = Sum();
@@ -89,17 +98,21 @@ public sealed class Expression
         return inner;
     }
 
-    private Function Atom()
+    private Term Atom()
     {
-        if (Current == '(') return Parentheses();
+        if (Current == '(')
+        {
+            var group = Parentheses();
+            return new(group.Evaluate, $@"\left({group.Latex}\right)");
+        }
         var start = index;
         if (char.IsAsciiLetter(Current))
         {
             while (index < source.Length && char.IsAsciiLetter(source[index])) index++;
             var name = source[start..index];
-            if (name == "x") return x => x;
-            if (name == "pi") return _ => Math.PI;
-            if (name == "e") return _ => Math.E;
+            if (name == "x") return new(x => x, "x");
+            if (name == "pi") return new(_ => Math.PI, @"\pi");
+            if (name == "e") return new(_ => Math.E, "e");
             Function operation = name switch
             {
                 "sin" => Math.Sin, "cos" => Math.Cos, "tan" => Math.Tan,
@@ -108,7 +121,13 @@ public sealed class Expression
                 _ => throw Error($"Unknown symbol '{name}'. See the method guide.")
             };
             var inner = Parentheses();
-            return x => operation(inner(x));
+            var latex = name switch
+            {
+                "sqrt" => $@"\sqrt{{{inner.Latex}}}",
+                "abs" => $@"\left|{inner.Latex}\right|",
+                _ => $@"\{name}\left({inner.Latex}\right)"
+            };
+            return new(x => operation(inner.Evaluate(x)), latex);
         }
 
         Digits();
@@ -122,7 +141,9 @@ public sealed class Expression
         if (!double.TryParse(source[start..index], NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
             || !double.IsFinite(n))
             throw Error("Expected a number, x or a function.");
-        return _ => n;
+        var parts = source[start..index].Split('e');
+        var literal = parts.Length == 1 ? parts[0] : $@"\left({parts[0]} \times 10^{{{parts[1]}}}\right)";
+        return new(_ => n, literal);
     }
 
     private void Digits()

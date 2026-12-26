@@ -29,6 +29,8 @@ import {
   type Fields,
   type Trace,
 } from "./model";
+import { Preview } from "./Formula";
+import { Explanation } from "./Explanation";
 import { Plot } from "./Plot";
 import "./style.css";
 
@@ -40,7 +42,7 @@ const labels = {
 };
 const warnings: Record<string, string> = {
   "Iteration limit":
-    "Increase the iteration limit or use a larger tolerance. The last estimate is shown below.",
+    "Increase the iteration limit or use a larger tolerance. The last estimate is shown above.",
   "Precision limit":
     "No distinct midpoint is representable at this precision. Try a larger tolerance.",
   "Check continuity":
@@ -60,8 +62,16 @@ function Results({
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
   const warning = warnings[status];
+  const uncertain = status === "Check continuity";
+  const metric = uncertain ? "Interval radius" : "Error bound";
+  // Keep the displayed estimate inside the reported bracket, even after zooming to very small tolerances.
+  const rounded = format(last.x, 10);
+  const estimate =
+    Math.abs(Number(rounded) - last.x) > last.bound / 10
+      ? String(last.x)
+      : rounded;
   const csv = [
-    "iteration,a,b,x,f(x),error_bound",
+    "iteration,a,b,x,f(x)," + (uncertain ? "interval_radius" : "error_bound"),
     ...steps.map((s, i) =>
       [endpoint ? 0 : i + 1, s.a, s.b, s.x, s.fx, s.bound].join(","),
     ),
@@ -91,15 +101,15 @@ function Results({
           </strong>
         </div>
         <div>
-          Root estimate
-          <strong title={String(last.x)}>{format(last.x, 10)}</strong>
+          {uncertain ? "Last midpoint" : "Root estimate"}
+          <strong title={String(last.x)}>{estimate}</strong>
         </div>
         <div>
           f(x) at estimate
           <strong title={String(last.fx)}>{format(last.fx)}</strong>
         </div>
         <div>
-          Error bound
+          {metric}
           <strong title={String(last.bound)}>{format(last.bound)}</strong>
         </div>
         <div>
@@ -130,7 +140,7 @@ function Results({
                 <th>Upper (b)</th>
                 <th>{endpoint ? "Root" : "Midpoint"} (x)</th>
                 <th>f(x)</th>
-                <th>Error bound</th>
+                <th>{metric}</th>
               </tr>
             </thead>
             <tbody>
@@ -166,6 +176,7 @@ export function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [index, select] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [open, setOpen] = useState(false);
   const guide = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -175,6 +186,8 @@ export function App() {
   async function solve(values: Fields) {
     const id = ++request.current;
     setFields(values);
+    setPlaying(false);
+    setRun(undefined);
     setBusy(true);
     setError("");
     try {
@@ -310,6 +323,7 @@ export function App() {
                 </button>
                 <input
                   id="fn"
+                  aria-describedby="preview"
                   required
                   spellCheck={false}
                   autoComplete="off"
@@ -317,6 +331,7 @@ export function App() {
                   maxLength={160}
                   onChange={(e) => edit("function", e.target.value)}
                 />
+                <Preview key={fields.function} expression={fields.function} />
               </div>
               {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
                 <label key={k}>
@@ -352,6 +367,9 @@ export function App() {
             <Plot
               key={run.id}
               fn={run.fn}
+              tolerance={+fields.tolerance}
+              playing={playing}
+              setPlaying={setPlaying}
               trace={run.trace}
               index={index}
               select={select}
@@ -374,12 +392,22 @@ export function App() {
           )}
         </div>
         {run && (
-          <Results
-            key={run.id}
-            trace={run.trace}
-            index={index}
-            select={select}
-          />
+          <>
+            <Explanation
+              trace={run.trace}
+              index={index}
+              tolerance={+fields.tolerance}
+            />
+            <Results
+              key={run.id}
+              trace={run.trace}
+              index={index}
+              select={(i) => {
+                setPlaying(false);
+                select(i);
+              }}
+            />
+          </>
         )}
       </main>
       <dialog
@@ -450,9 +478,14 @@ export function App() {
             f(x) measures how close the function value is to zero.
           </p>
           <p>
-            The summary shows the final estimate. Select a table row or drag the
-            slider to inspect an earlier step. Use <b>Follow interval</b> to
-            zoom into the active bracket.
+            The summary shows the final estimate. The equation and sign test
+            explain the selected step. Convergence plots the error bound on a
+            logarithmic scale against the tolerance. Zero has its own row
+            outside the log scale.
+          </p>
+          <p>
+            Select a table row or drag the slider to inspect an earlier step.
+            Use <b>Follow interval</b> to zoom into the active bracket.
           </p>
         </article>
       </dialog>

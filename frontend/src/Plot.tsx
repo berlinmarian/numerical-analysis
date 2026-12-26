@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ChartSpline,
+  TrendingDown,
   Minus,
   Plus,
   Scan,
@@ -10,6 +11,7 @@ import {
   Play,
   Pause,
 } from "lucide-react";
+import { Convergence } from "./Convergence";
 import { format, post, type Trace } from "./model";
 
 function ticks(min: number, max: number, count: number) {
@@ -26,18 +28,29 @@ function ticks(min: number, max: number, count: number) {
 type Props = {
   trace: Trace;
   fn: string;
+  tolerance: number;
+  playing: boolean;
+  setPlaying: (playing: boolean) => void;
   index: number;
   select: (i: number) => void;
 };
 
-export function Plot({ trace, fn, index, select }: Props) {
+export function Plot({
+  trace,
+  fn,
+  index,
+  select,
+  tolerance,
+  playing,
+  setPlaying,
+}: Props) {
   const { steps } = trace;
   const first = steps[0],
     step = steps[index];
   const span = first.b - first.a;
   const [zoom, setZoom] = useState(0);
   const [track, setTrack] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [convergence, setConvergence] = useState(false);
   const [hover, setHover] = useState<number>();
   const [size, setSize] = useState({ width: 640, height: 300 });
   const [samples, setSamples] = useState<(number | null)[]>([]);
@@ -45,9 +58,10 @@ export function Plot({ trace, fn, index, select }: Props) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      setSize(entry.contentRect),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize({ width, height });
+    });
     observer.observe(container.current!);
     return () => observer.disconnect();
   }, []);
@@ -56,11 +70,12 @@ export function Plot({ trace, fn, index, select }: Props) {
   const center = track || zoom > 0 ? step.x : base;
   const radius = Math.max(
     (track ? step.b - step.a : 3 * span) * 2 ** -zoom,
-    1e-13 * Math.max(1, Math.abs(center)),
+    Math.max(1e-300, 1e-13 * Math.abs(center)),
   );
   const min = center - radius,
     max = center + radius;
   useEffect(() => {
+    if (convergence) return;
     const cancel = new AbortController();
     setFailed(false);
     setHover(undefined);
@@ -71,7 +86,7 @@ export function Plot({ trace, fn, index, select }: Props) {
         if (!cancel.signal.aborted) setFailed(true);
       });
     return () => cancel.abort();
-  }, [fn, min, max]);
+  }, [fn, min, max, convergence]);
 
   useEffect(() => {
     if (!playing) return;
@@ -101,7 +116,7 @@ export function Plot({ trace, fn, index, select }: Props) {
     ),
   );
   const X = (x: number) => w * ((x - min) / (max - min));
-  const Y = (y: number) => h * (0.5 - y / extent / 2);
+  const Y = (y: number) => h * Math.max(-2, Math.min(3, 0.5 - y / extent / 2));
   const axisY = Math.max(0, Math.min(w, X(0)));
   let path = "",
     prev: number | undefined;
@@ -110,7 +125,7 @@ export function Plot({ trace, fn, index, select }: Props) {
       prev = undefined;
       return;
     }
-    const pixel = Math.max(-h * 2, Math.min(h * 3, Y(y)));
+    const pixel = Y(y);
     path +=
       (prev === undefined || Math.abs(pixel - prev) > h * 1.5 ? "M" : "L") +
       ((i * w) / 1000).toFixed(2) +
@@ -119,8 +134,11 @@ export function Plot({ trace, fn, index, select }: Props) {
     prev = pixel;
   });
   const precise = Math.abs(center) > radius * 100;
-  const xTicks = ticks(min, max, w / (precise ? 125 : 65));
-  const label = (v: number) => (precise ? String(v) : format(v, 6));
+  // Label local offsets when absolute coordinates would round to identical ticks.
+  const offset = precise && radius < Math.abs(center) * 1e-6 ? center : 0;
+  const xTicks = ticks(min - offset, max - offset, w / (precise ? 125 : 65));
+  const label = (v: number) =>
+    offset ? format(v, 4) : precise ? String(v) : format(v, 6);
   const yTicks = ticks(-extent, extent, h / 39);
   const x = X(step.x),
     y = Y(step.fx);
@@ -129,198 +147,232 @@ export function Plot({ trace, fn, index, select }: Props) {
   const endpoint = trace.status === "Endpoint root";
   return (
     <section className="panel plot">
-      <div className="bar">
-        <h2>
-          <ChartSpline />
-          Function plot
-        </h2>
-        <div className="tools">
+      <div className="bar plot-bar">
+        <div className="switch" role="group" aria-label="Graph view">
           <button
-            aria-label="Zoom out"
-            title="Zoom out"
-            disabled={zoom <= -5}
-            onClick={() => setZoom(zoom - 1)}
+            aria-pressed={!convergence}
+            onClick={() => setConvergence(false)}
           >
-            <Minus />
+            <ChartSpline />
+            Function plot
           </button>
           <button
-            aria-label="Zoom in"
-            title="Zoom in"
-            disabled={zoom >= 8}
-            onClick={() => setZoom(zoom + 1)}
+            aria-pressed={convergence}
+            onClick={() => setConvergence(true)}
           >
-            <Plus />
-          </button>
-          <button
-            aria-label="Follow interval"
-            aria-pressed={track}
-            title="Follow interval"
-            onClick={() => {
-              setTrack(!track);
-              setZoom(0);
-            }}
-          >
-            <Focus />
-          </button>
-          <button
-            aria-label="Reset view"
-            title="Reset view"
-            onClick={() => {
-              setTrack(false);
-              setZoom(0);
-            }}
-          >
-            <Scan />
+            <TrendingDown />
+            Convergence
           </button>
         </div>
+        {convergence ? (
+          <span className="readout">{format(step.bound)}</span>
+        ) : (
+          <div className="tools">
+            <button
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={zoom <= -5}
+              onClick={() => setZoom(zoom - 1)}
+            >
+              <Minus />
+            </button>
+            <button
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={zoom >= 8}
+              onClick={() => setZoom(zoom + 1)}
+            >
+              <Plus />
+            </button>
+            <button
+              aria-label="Follow interval"
+              aria-pressed={track}
+              title="Follow interval"
+              onClick={() => {
+                setTrack(!track);
+                setZoom(0);
+              }}
+            >
+              <Focus />
+            </button>
+            <button
+              aria-label="Reset view"
+              title="Reset view"
+              onClick={() => {
+                setTrack(false);
+                setZoom(0);
+              }}
+            >
+              <Scan />
+            </button>
+          </div>
+        )}
       </div>
       <div className="graph" ref={container}>
-        <svg
-          width="100%"
-          height="100%"
-          role="img"
-          aria-label={fn + " on [" + step.a + ", " + step.b + "]"}
-          onPointerMove={(e) =>
-            setHover(
-              Math.min(
-                1000,
-                Math.max(
-                  0,
-                  Math.round(
-                    (1000 *
-                      (e.clientX -
-                        e.currentTarget.getBoundingClientRect().left)) /
-                      w,
-                  ),
-                ),
-              ),
-            )
-          }
-          onPointerLeave={() => setHover(undefined)}
-        >
-          <g stroke="#e4ebf0" strokeWidth="1">
-            {xTicks.map((v, i) => (
-              <path key={i} d={`M${X(v)} 0V${h}`} />
-            ))}
-            {yTicks.map((v, i) => (
-              <path key={i} d={`M0 ${Y(v)}H${w}`} />
-            ))}
-          </g>
-          <rect
-            x={X(step.a)}
-            y="0"
-            width={Math.max(1, X(step.b) - X(step.a))}
+        {convergence ? (
+          <Convergence
+            trace={trace}
+            index={index}
+            tolerance={tolerance}
+            width={w}
             height={h}
-            fill="#31affc"
-            opacity=".14"
+            select={move}
           />
-          <path stroke="#637989" d={`M0 ${h / 2}H${w} M${axisY} 0V${h}`} />
-          {xTicks.map(
-            (v, i) =>
-              X(v) > (precise ? 60 : 15) &&
-              X(v) < w - (precise ? 60 : 20) && (
-                <text
-                  x={X(v) - (v === 0 ? 10 : 0)}
-                  y={h / 2 + 17}
-                  textAnchor="middle"
-                  key={i}
-                >
-                  {label(v)}
-                </text>
-              ),
-          )}
-          {yTicks.map(
-            (v, i) =>
-              v !== 0 &&
-              Y(v) > 13 &&
-              Y(v) < h - 5 && (
-                <text
-                  textAnchor={axisY < 55 ? "start" : "end"}
-                  x={axisY + (axisY < 55 ? 8 : -8)}
-                  y={Y(v) + 4}
-                  key={i}
-                >
-                  {format(v, 4)}
-                </text>
-              ),
-          )}
-          <text x={w - 14} y={h / 2 - 8} className="axis">
-            x
-          </text>
-          {axisY < w - 24 && (
-            <text x={axisY + 8} y={16} className="axis">
-              y
-            </text>
-          )}
-          {[step.a, step.b].map((v, i) => (
-            <g key={i}>
-              <path
-                d={`M${X(v)} 0V${h}`}
-                stroke="#0089da"
-                strokeDasharray="5 4"
-                strokeWidth="1.4"
+        ) : (
+          <>
+            <svg
+              width="100%"
+              height="100%"
+              role="img"
+              aria-label={fn + " on [" + step.a + ", " + step.b + "]"}
+              onPointerMove={(e) =>
+                setHover(
+                  Math.min(
+                    1000,
+                    Math.max(
+                      0,
+                      Math.round(
+                        (1000 *
+                          (e.clientX -
+                            e.currentTarget.getBoundingClientRect().left)) /
+                          w,
+                      ),
+                    ),
+                  ),
+                )
+              }
+              onPointerLeave={() => setHover(undefined)}
+            >
+              <g stroke="#e4ebf0" strokeWidth="1">
+                {xTicks.map((v, i) => (
+                  <path key={i} d={`M${X(v + offset)} 0V${h}`} />
+                ))}
+                {yTicks.map((v, i) => (
+                  <path key={i} d={`M0 ${Y(v)}H${w}`} />
+                ))}
+              </g>
+              <rect
+                x={X(step.a)}
+                y="0"
+                width={Math.max(1, X(step.b) - X(step.a))}
+                height={h}
+                fill="#31affc"
+                opacity=".14"
               />
-              {X(step.b) - X(step.a) > 36 && (
-                <text
-                  textAnchor="middle"
-                  className="bound"
-                  x={X(v) + (i ? -11 : 11)}
-                  y="19"
-                >
-                  {i ? "b" : "a"}
+              <path stroke="#637989" d={`M0 ${h / 2}H${w} M${axisY} 0V${h}`} />
+              {xTicks.map(
+                (v, i) =>
+                  X(v + offset) > (precise ? 60 : 15) &&
+                  X(v + offset) < w - (precise ? 60 : 20) && (
+                    <text
+                      x={X(v + offset) - (v === 0 ? 10 : 0)}
+                      y={h / 2 + 17}
+                      textAnchor="middle"
+                      key={i}
+                    >
+                      {label(v)}
+                    </text>
+                  ),
+              )}
+              {yTicks.map(
+                (v, i) =>
+                  v !== 0 &&
+                  Y(v) > 13 &&
+                  Y(v) < h - 5 && (
+                    <text
+                      textAnchor={axisY < 55 ? "start" : "end"}
+                      x={axisY + (axisY < 55 ? 8 : -8)}
+                      y={Y(v) + 4}
+                      key={i}
+                    >
+                      {format(v, 4)}
+                    </text>
+                  ),
+              )}
+              <text x={w - 14} y={h / 2 - 8} className="axis">
+                {offset ? "Δx" : "x"}
+              </text>
+              {axisY < w - 24 && (
+                <text x={axisY + 8} y={16} className="axis">
+                  y
                 </text>
               )}
-            </g>
-          ))}
-          <path
-            stroke="#008de1"
-            strokeWidth="2.8"
-            fill="none"
-            strokeLinejoin="round"
-            d={path}
-          />
-          <path
-            stroke="#121d25"
-            strokeDasharray="3 3"
-            d={`M${x} ${h / 2}V${y}`}
-          />
-          <circle
-            cx={x}
-            cy={y}
-            r="5.5"
-            fill="#111b24"
-            stroke="white"
-            strokeWidth="2"
-          />
-          {hover != null && hovered != null && (
-            <g>
+              {[step.a, step.b].map((v, i) => (
+                <g key={i}>
+                  <path
+                    d={`M${X(v)} 0V${h}`}
+                    stroke="#0089da"
+                    strokeDasharray="5 4"
+                    strokeWidth="1.4"
+                  />
+                  {X(step.b) - X(step.a) > 36 && (
+                    <text
+                      textAnchor="middle"
+                      className="bound"
+                      x={X(v) + (i ? -11 : 11)}
+                      y="19"
+                    >
+                      {i ? "b" : "a"}
+                    </text>
+                  )}
+                </g>
+              ))}
               <path
-                stroke="#617482"
-                strokeDasharray="2 3"
-                d={`M${(hover * w) / 1000} 0V${h}`}
+                stroke="#008de1"
+                strokeWidth="2.8"
+                fill="none"
+                strokeLinejoin="round"
+                d={path}
+              />
+              <path
+                stroke="#121d25"
+                strokeDasharray="3 3"
+                d={`M${x} ${h / 2}V${y}`}
               />
               <circle
-                cx={(hover * w) / 1000}
-                cy={Y(hovered)}
-                r="4"
-                fill="#008de1"
+                cx={x}
+                cy={y}
+                r="5.5"
+                fill="#111b24"
+                stroke="white"
+                strokeWidth="2"
               />
-            </g>
-          )}
-        </svg>
-        {failed ? (
-          <span className="tip">Plot unavailable</span>
-        ) : hover != null && hovered != null ? (
-          <span className="tip">
-            x {label(min + (hover / 1000) * (max - min))}　f(x){" "}
-            {format(hovered, 6)}
-          </span>
-        ) : (
-          <div className="legend">
-            <span>f(x)</span>
-            <span>Interval</span>
-            <span>{endpoint ? "Root" : "Midpoint"}</span>
-          </div>
+              {hover != null && hovered != null && (
+                <g>
+                  <path
+                    stroke="#617482"
+                    strokeDasharray="2 3"
+                    d={`M${(hover * w) / 1000} 0V${h}`}
+                  />
+                  <circle
+                    cx={(hover * w) / 1000}
+                    cy={Y(hovered)}
+                    r="4"
+                    fill="#008de1"
+                  />
+                </g>
+              )}
+            </svg>
+            {failed ? (
+              <span className="tip">Plot unavailable</span>
+            ) : hover != null && hovered != null ? (
+              <span className="tip">
+                x{" "}
+                {precise
+                  ? String(min + (hover / 1000) * (max - min))
+                  : label(min + (hover / 1000) * (max - min))}
+                　f(x) {format(hovered, 6)}
+              </span>
+            ) : offset ? (
+              <span className="tip">Δx from {offset}</span>
+            ) : (
+              <div className="legend">
+                <span>f(x)</span>
+                <span>Interval</span>
+                <span>{endpoint ? "Root" : "Midpoint"}</span>
+              </div>
+            )}
+          </>
         )}
       </div>
       <div className="transport">

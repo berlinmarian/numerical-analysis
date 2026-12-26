@@ -1,0 +1,87 @@
+import { Formula } from "./Formula";
+import { format, type Trace } from "./model";
+
+function number(n: number) {
+  const [base, power] = String(n).split("e");
+  const value = power ? base + " \\times 10^{" + power + "}" : base;
+  return n < 0 ? "(" + value + ")" : value;
+}
+
+const reasons: Record<string, string> = {
+  "Exact root": "The function evaluates to zero at the midpoint.",
+  "Endpoint root":
+    "The function evaluates to zero at an endpoint. No bisection is needed.",
+  "Precision limit":
+    "There is no representable midpoint between these two endpoints.",
+  "Iteration limit":
+    "The iteration limit was reached before the error bound met the tolerance.",
+  "Check continuity":
+    "The shrinking interval may contain a discontinuity. Verify continuity before using this estimate.",
+};
+
+export function Explanation({
+  trace,
+  index,
+  tolerance,
+}: {
+  trace: Trace;
+  index: number;
+  tolerance: number;
+}) {
+  const { steps, status } = trace;
+  const { a, b, x, fx, fa, fb, bound } = steps[index];
+  const next = steps[index + 1];
+  const endpoint = status === "Endpoint root";
+  const lower = Math.sign(fa) === Math.sign(fx);
+  const matched = lower ? "a" : "b";
+  const midpoint = "x = \\dfrac{" + number(a) + " + " + number(b) + "}{2}";
+  return (
+    <section className="panel explanation" aria-label="Step explanation">
+      <div>
+        <h3>
+          {endpoint ? "Endpoint check" : "Step " + (index + 1) + " · Midpoint"}
+        </h3>
+        <div className="equation">
+          <Formula
+            latex={endpoint ? "x = " + (fa === 0 ? "a" : "b") : midpoint}
+          />
+          <span> = {x}</span>
+        </div>
+      </div>
+      <div>
+        <h3>Function values</h3>
+        <div className="values">
+          <span title={String(fa)}>f(a) = {format(fa)}</span>
+          <strong title={String(fx)}>f(x) = {format(fx)}</strong>
+          <span title={String(fb)}>f(b) = {format(fb)}</span>
+        </div>
+      </div>
+      <div>
+        <h3>{next ? "Next interval" : "Stop · " + status}</h3>
+        {next ? (
+          <>
+            <p>
+              f({matched}) and f(x) have the same sign. Replace {matched} with
+              x.
+            </p>
+            <code>
+              [{next.a}, {next.b}]
+            </code>
+          </>
+        ) : (
+          <p>
+            {reasons[status] ?? (
+              <>
+                The error bound meets the tolerance.
+                <br />
+                <code>
+                  {bound} ≤ {tolerance}
+                </code>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

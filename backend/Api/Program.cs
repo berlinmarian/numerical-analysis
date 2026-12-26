@@ -18,6 +18,18 @@ app.MapPost("/api/bisection", (Experiment input) =>
     }
 });
 
+app.MapPost("/api/preview", (Preview input) =>
+{
+    try
+    {
+        return Results.Ok(new { latex = Expression.ToLatex(input.Function) });
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(new { error = error.Message });
+    }
+});
+
 app.MapPost("/api/plot", (Plot input) =>
 {
     if (!(input.Min < input.Max) || Math.Max(Math.Abs(input.Min), Math.Abs(input.Max)) > 1e15)
@@ -40,4 +52,5 @@ app.MapPost("/api/plot", (Plot input) =>
 
 app.Run();
 
+record Preview(string Function);
 record Plot(string Function, double Min, double Max);

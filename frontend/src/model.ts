@@ -2,6 +2,8 @@ export type Step = {
   a: number;
   b: number;
   x: number;
+  fa: number;
+  fb: number;
   fx: number;
   bound: number;
 };
@@ -25,7 +27,9 @@ export async function post<T>(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
-    signal,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+      : AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);

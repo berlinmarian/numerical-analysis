@@ -1,7 +1,7 @@
 namespace NumericalAnalysis;
 
 public record Experiment(string Function, double A, double B, double Tolerance, int Limit);
-public record Step(double A, double B, double X, double Fx, double Bound);
+public record Step(double A, double B, double X, double Fx, double Bound, double Fa, double Fb);
 public record Trace(string Status, Step[] Steps);
 
 public static class Bisection
@@ -24,23 +24,26 @@ public static class Bisection
         var fa = Evaluate(a);
         var fb = Evaluate(b);
         if (fa == 0 || fb == 0)
-            return new("Endpoint root", [new(a, b, fa == 0 ? a : b, 0, 0)]);
+            return new("Endpoint root", [new(a, b, fa == 0 ? a : b, 0, 0, fa, fb)]);
         if (Math.Sign(fa) == Math.Sign(fb))
             throw new ArgumentException(FormattableString.Invariant(
                 $"f(a) = {fa:G6} and f(b) = {fb:G6} have the same sign. Choose endpoints with opposite signs."));
 
+        var initialScale = Math.Max(Math.Abs(fa), Math.Abs(fb));
         List<Step> steps = [];
         for (var i = 0; i < limit; i++)
         {
             var x = a + (b - a) / 2;
             var fx = Evaluate(x);
             var bound = Math.Max(x - a, b - x);
-            steps.Add(new(a, b, x, fx, fx == 0 ? 0 : bound));
+            steps.Add(new(a, b, x, fx, fx == 0 ? 0 : bound, fa, fb));
             if (fx == 0) return new("Exact root", [.. steps]);
             if (bound <= tolerance)
             {
                 // A shrinking bracket alone cannot exclude a pole.
-                var suspect = Math.Abs(fx) > Math.Max(Math.Abs(fa), Math.Abs(fb));
+                // Near a pole even the smaller endpoint residual can grow as the bracket shrinks.
+                var suspect = Math.Abs(fx) > Math.Max(Math.Abs(fa), Math.Abs(fb))
+                    || Math.Min(Math.Abs(fa), Math.Abs(fb)) / initialScale > 16;
                 return new(suspect ? "Check continuity" : "Converged", [.. steps]);
             }
             if (x == a || x == b) return new("Precision limit", [.. steps]);
