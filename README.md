@@ -10,6 +10,17 @@ An interactive Bisection Method experiment. Inspect how a sign-changing interval
 4. The interval changes color each step and repeats every six steps. Enable **Show previous points** below the function plot to see earlier midpoints as small hollow circles in their original colors. The current point stays solid.
 5. For very narrow intervals, **Follow interval** displays horizontal offsets (Δx) relative to the marked center.
 
+## Numerical debugger
+
+Open **Debugger** after a calculation to compare the previous and current values. The debugger controls playback of the recorded trace. The solver has already finished, so breakpoints leave the result and CSV unchanged.
+
+Try the default example. Select `abs(fx) > abs(prev.fx)`, click **Add**, then **Continue**. Playback pauses at step 4. The interval width has halved, yet the residual magnitude has grown from about 0.092 to 0.296. **Next breakpoint** jumps directly to the next stop. **Restart** returns to the first step.
+
+- Click a circle in **Iteration history** to pin a step. Filled circles mark pins. Highlighted step numbers show all active stops.
+- Enter one comparison using `<`, `<=`, `==`, `!=`, `>=` or `>`. Compare a variable to a number or another variable, for example `width < 1e-3` or `bound <= tolerance`.
+- Use `step`, `a`, `b`, `x`, `fa`, `fb`, `fx`, `width`, `bound` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with a missing previous value are false.
+- A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. Recalculating reuses them. **Reset** clears them.
+
 ## Run locally
 
 Use the .NET 10 SDK, Node.js 22.12+ and npm. On macOS or Linux, run these commands from the repository root.

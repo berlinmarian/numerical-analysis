@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
+  Bug,
+  Circle,
   Check,
   ChevronDown,
   CircleAlert,
@@ -31,8 +33,11 @@ import {
 } from "./model";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
+import { Debugger } from "./Debugger";
+import { usePlayback, type Playback } from "./usePlayback";
 import { Plot } from "./Plot";
 import "./style.css";
+import "./debugger.css";
 
 const labels = {
   a: "Lower bound (a)",
@@ -49,15 +54,9 @@ const warnings: Record<string, string> = {
     "The interval shrank but the residual grew. Check for a discontinuity before using this estimate.",
 };
 
-function Results({
-  trace,
-  index,
-  select,
-}: {
-  trace: Trace;
-  index: number;
-  select: (i: number) => void;
-}) {
+function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
+  const { index, select, toggleStep, rules, stops } = playback;
+  const debug = playback.open && trace.steps.length > 1;
   const { steps, status } = trace;
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
@@ -132,9 +131,10 @@ function Results({
           </a>
         </div>
         <div className="scroll" ref={scroller}>
-          <table>
+          <table className={debug ? "debug-table" : undefined}>
             <thead>
               <tr>
+                {debug && <th>Break</th>}
                 <th>Step</th>
                 <th>Lower (a)</th>
                 <th>Upper (b)</th>
@@ -148,8 +148,28 @@ function Results({
                 <tr
                   key={i}
                   aria-current={index === i}
+                  data-stop={debug && stops.has(i) ? true : undefined}
                   onClick={() => select(i)}
                 >
+                  {debug && (
+                    <td>
+                      <button
+                        aria-label={"Breakpoint at step " + (i + 1)}
+                        title={"Toggle breakpoint at step " + (i + 1)}
+                        aria-pressed={rules.some(
+                          (rule) =>
+                            rule.enabled &&
+                            rule.condition === "step == " + (i + 1),
+                        )}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleStep(i);
+                        }}
+                      >
+                        <Circle />
+                      </button>
+                    </td>
+                  )}
                   <td>
                     <button aria-label={"Show step " + (endpoint ? 0 : i + 1)}>
                       {endpoint ? 0 : i + 1}
@@ -175,10 +195,11 @@ export function App() {
   const [run, setRun] = useState<{ fn: string; trace: Trace; id: number }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [index, select] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const playback = usePlayback(run?.trace, +fields.tolerance);
+  const { index, select, playing } = playback;
   const [open, setOpen] = useState(false);
   const guide = useRef<HTMLDialogElement>(null);
+  const debuggerButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const request = useRef(0);
@@ -186,7 +207,7 @@ export function App() {
   async function solve(values: Fields) {
     const id = ++request.current;
     setFields(values);
-    setPlaying(false);
+    select(0);
     setRun(undefined);
     setBusy(true);
     setError("");
@@ -200,7 +221,6 @@ export function App() {
       });
       if (request.current !== id) return;
       setRun({ trace, fn: values.function, id });
-      select(0);
     } catch (e) {
       if (request.current !== id) return;
       setRun(undefined);
@@ -227,6 +247,7 @@ export function App() {
   }, []);
 
   function edit(key: keyof Fields, value: string) {
+    select(0);
     setFields({ ...fields, [key]: value });
     setError("");
     setRun(undefined);
@@ -262,13 +283,26 @@ export function App() {
             <div className="category">Root finding</div>
             <h1>Bisection Method</h1>
           </div>
-          <button
-            className="outline"
-            onClick={() => guide.current?.showModal()}
-          >
-            <BookOpen />
-            Method guide
-          </button>
+          <div className="heading-tools">
+            <button
+              ref={debuggerButton}
+              className="outline"
+              aria-expanded={!!run && playback.open}
+              aria-controls="debugger"
+              disabled={!run}
+              onClick={playback.toggleDebugger}
+            >
+              <Bug />
+              Debugger
+            </button>
+            <button
+              className="outline"
+              onClick={() => guide.current?.showModal()}
+            >
+              <BookOpen />
+              Method guide
+            </button>
+          </div>
         </div>
         <div className="work">
           <form
@@ -355,7 +389,10 @@ export function App() {
                 <button
                   type="button"
                   className="outline"
-                  onClick={() => void solve(initial)}
+                  onClick={() => {
+                    playback.reset();
+                    void solve(initial);
+                  }}
                 >
                   <RotateCcw />
                   Reset
@@ -369,7 +406,7 @@ export function App() {
               fn={run.fn}
               tolerance={+fields.tolerance}
               playing={playing}
-              setPlaying={setPlaying}
+              togglePlay={playback.togglePlay}
               trace={run.trace}
               index={index}
               select={select}
@@ -393,20 +430,21 @@ export function App() {
         </div>
         {run && (
           <>
+            {playback.open && (
+              <Debugger
+                playback={playback}
+                onClose={() => {
+                  playback.toggleDebugger();
+                  debuggerButton.current?.focus();
+                }}
+              />
+            )}
             <Explanation
               trace={run.trace}
               index={index}
               tolerance={+fields.tolerance}
             />
-            <Results
-              key={run.id}
-              trace={run.trace}
-              index={index}
-              select={(i) => {
-                setPlaying(false);
-                select(i);
-              }}
-            />
+            <Results key={run.id} trace={run.trace} playback={playback} />
           </>
         )}
       </main>
@@ -486,6 +524,21 @@ export function App() {
           <p>
             Select a table row or drag the slider to inspect an earlier step.
             Use <b>Follow interval</b> to zoom into the active bracket.
+          </p>
+          <h3>Numerical debugger</h3>
+          <p>
+            Open Debugger to inspect the recorded steps. Click a circle in
+            Iteration history to set a step breakpoint or enter a comparison
+            such as <code>abs(fx) &gt; abs(prev.fx)</code>. The debugger pauses
+            playback when a condition first becomes true. Continue advances from
+            the current step. Next breakpoint skips directly to the next stop.
+          </p>
+          <p>
+            Use step, a, b, x, fa, fb, fx, width, bound or tolerance. Here fa,
+            fb and fx are the function values at a, b and x. Width is b − a.
+            Bound is the recorded error bound or interval radius. Compare using{" "}
+            <code>&lt; &lt;= == != &gt;= &gt;</code>. Closing the debugger
+            suspends breakpoints. Reset clears them.
           </p>
         </article>
       </dialog>

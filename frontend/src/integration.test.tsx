@@ -154,3 +154,43 @@ it.skipIf(!origin)(
     expect(trail()).toEqual(colors.slice(0, 3));
   },
 );
+
+it.skipIf(!origin)(
+  "pauses at a residual increase, exposes values and continues to a pinned step",
+  async () => {
+    render(<App />);
+    await screen.findByText("Converged");
+    fireEvent.click(screen.getByText("Debugger"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "abs(fx) > abs(prev.fx)" }),
+    );
+    fireEvent.click(screen.getByLabelText("Add breakpoint"));
+    fireEvent.click(screen.getByLabelText("Breakpoint at step 5"));
+    fireEvent.click(screen.getByLabelText("Play iterations"));
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status").textContent).toContain(
+          "Breakpoint hit · Step 4",
+        ),
+      { timeout: 4000 },
+    );
+    expect(screen.getByRole("slider")).toHaveProperty("value", "4");
+    expect(screen.getByText("0.091796875", { selector: "dt+dd" })).toBeTruthy();
+    expect(
+      screen.getByText("-0.295654296875", { selector: "dd" }),
+    ).toBeTruthy();
+    expect(screen.getByText("[1.8125, 1.875]")).toBeTruthy();
+    fireEvent.click(screen.getByText("Continue"));
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status").textContent).toContain(
+          "Breakpoint hit · Step 5",
+        ),
+      { timeout: 2000 },
+    );
+    fireEvent.click(screen.getByText("Restart"));
+    fireEvent.click(screen.getByText("Next breakpoint"));
+    expect(screen.getByRole("slider")).toHaveProperty("value", "4");
+  },
+  9000,
+);

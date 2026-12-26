@@ -123,3 +123,87 @@ it("shows only earlier midpoints and reuses the original interval colors on rewi
   fireEvent.click(toggle);
   expect(rings()).toHaveLength(0);
 });
+
+it("does not accept invalid or repeated conditions and supports disabling and clearing", async () => {
+  render(<App />);
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByText("Debugger"));
+  const input = screen.getByLabelText("Breakpoint condition");
+  function add(condition: string) {
+    fireEvent.change(input, { target: { value: condition } });
+    fireEvent.click(screen.getByLabelText("Add breakpoint"));
+  }
+  add("x < 1 && f()");
+  expect(screen.getByText(/Enter one comparison/)).toBeTruthy();
+  add("step==2");
+  add("step == 2");
+  expect(screen.getByText(/already in the list/)).toBeTruthy();
+  const next = screen.getByRole("button", { name: "Next breakpoint" });
+  const checkbox = screen.getByLabelText("step == 2");
+  fireEvent.click(checkbox);
+  expect(next).toHaveProperty("disabled", true);
+  fireEvent.click(checkbox);
+  fireEvent.click(next);
+  expect(screen.getByRole("status").textContent).toContain(
+    "Breakpoint hit · Step 2",
+  );
+  fireEvent.click(screen.getByText("Clear all"));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText(/already in the list/)).toBeNull();
+  add("step == 99");
+  expect(screen.getByText("No match")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Remove step == 99"));
+  expect(screen.queryByText("No match")).toBeNull();
+});
+
+it("keeps conditional stops separate from step pins across closing and recalculating", async () => {
+  render(<App />);
+  await screen.findByRole("table");
+  const toggle = screen.getByText("Debugger");
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByLabelText("Breakpoint condition"), {
+    target: { value: "width < prev.width" },
+  });
+  fireEvent.click(screen.getByLabelText("Add breakpoint"));
+  const pin = screen.getByLabelText("Breakpoint at step 2");
+  expect(pin.getAttribute("aria-pressed")).toBe("false");
+  expect(pin.closest("tr")?.hasAttribute("data-stop")).toBe(true);
+  fireEvent.click(pin);
+  fireEvent.click(pin);
+  expect(screen.getByText("Next breakpoint")).toHaveProperty("disabled", false);
+  fireEvent.click(screen.getByLabelText("Close debugger"));
+  expect(document.activeElement).toBe(toggle);
+  expect(screen.queryByText("Breakpoints")).toBeNull();
+  fireEvent.click(screen.getByText("Run calculation"));
+  await screen.findByRole("table");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByText("Next breakpoint"));
+  expect(screen.getByRole("status").textContent).toContain(
+    "Breakpoint hit · Step 2",
+  );
+});
+
+it("respects table breakpoints and cancels active timers when the user selects a step", async () => {
+  render(<App />);
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByText("Debugger"));
+  const pin = screen.getByLabelText("Breakpoint at step 2");
+  fireEvent.click(pin);
+  expect(screen.getByRole("slider")).toHaveProperty("value", "1");
+  expect(pin.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByText("Continue"));
+  fireEvent.click(screen.getByLabelText("Show step 1"));
+  expect(screen.getByRole("status").textContent).toContain("Paused");
+  fireEvent.click(pin);
+  expect(screen.getByText("Next breakpoint")).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByLabelText("Breakpoint at step 1"));
+  fireEvent.click(screen.getByLabelText("Show step 2"));
+  fireEvent.click(screen.getByText("Replay"));
+  expect(screen.getByRole("status").textContent).toContain(
+    "Breakpoint hit · Step 1",
+  );
+  fireEvent.click(screen.getByText("Reset"));
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByText("Debugger"));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});

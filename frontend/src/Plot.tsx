@@ -45,7 +45,7 @@ type Props = {
   fn: string;
   tolerance: number;
   playing: boolean;
-  setPlaying: (playing: boolean) => void;
+  togglePlay: () => void;
   index: number;
   select: (i: number) => void;
 };
@@ -57,7 +57,7 @@ export function Plot({
   select,
   tolerance,
   playing,
-  setPlaying,
+  togglePlay,
 }: Props) {
   const { steps } = trace;
   const first = steps[0],
@@ -105,20 +105,6 @@ export function Plot({
     return () => cancel.abort();
   }, [fn, min, max, convergence]);
 
-  useEffect(() => {
-    if (!playing) return;
-    if (index === steps.length - 1) {
-      setPlaying(false);
-      return;
-    }
-    const timer = setTimeout(() => select(index + 1), 650);
-    return () => clearTimeout(timer);
-  }, [playing, index, steps.length, select]);
-
-  function move(i: number) {
-    setPlaying(false);
-    select(i);
-  }
   const { width: w, height: h } = size;
   const magnitudes = samples
     .flatMap((v) => (v === null ? [] : [Math.abs(v)]))
@@ -233,7 +219,7 @@ export function Plot({
             tolerance={tolerance}
             width={w}
             height={h}
-            select={move}
+            select={select}
           />
         ) : (
           <>
@@ -425,17 +411,14 @@ export function Plot({
         <button
           aria-label="Previous iteration"
           disabled={!index}
-          onClick={() => move(index - 1)}
+          onClick={() => select(index - 1)}
         >
           <ChevronLeft />
         </button>
         <button
           aria-label={playing ? "Pause" : "Play iterations"}
           disabled={single}
-          onClick={() => {
-            if (index === steps.length - 1) select(0);
-            setPlaying(!playing);
-          }}
+          onClick={togglePlay}
         >
           {playing ? (
             <Pause fill="currentColor" />
@@ -446,7 +429,7 @@ export function Plot({
         <button
           aria-label="Next iteration"
           disabled={index === steps.length - 1}
-          onClick={() => move(index + 1)}
+          onClick={() => select(index + 1)}
         >
           <ChevronRight />
         </button>
@@ -457,7 +440,7 @@ export function Plot({
           max={steps.length}
           disabled={single}
           value={index + 1}
-          onChange={(e) => move(+e.target.value - 1)}
+          onChange={(e) => select(+e.target.value - 1)}
         />
         <span>
           {endpoint ? (
