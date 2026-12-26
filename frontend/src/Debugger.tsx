@@ -9,18 +9,24 @@ import {
   StepForward,
   X,
 } from "lucide-react";
-import { parseCondition, watched, type Breakpoint } from "./breakpoints";
+import {
+  parseCondition,
+  newtonWatched,
+  watched,
+  type Breakpoint,
+} from "./breakpoints";
 import type { Playback } from "./usePlayback";
 
 function BreakpointEditor({ playback }: { playback: Playback }) {
   const { rules, updateRules, breakpoints, index, select, frames } = playback;
+  const newton = "dfx" in frames[0];
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => setError(""), [rules]);
   function add() {
     const condition = draft.trim().toLowerCase();
-    if (!parseCondition(condition)) {
+    if (!parseCondition(condition, newton)) {
       setError(
         "Enter one comparison, for example step == 4 or abs(fx) < 0.01.",
       );
@@ -85,25 +91,30 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
       </form>
       {error && <div role="alert">{error}</div>}
       <div className="presets">
-        {["step == 4", "abs(fx) < 0.01", "abs(fx) > abs(prev.fx)"].map(
-          (example) => (
-            <button
-              key={example}
-              onClick={() => {
-                setDraft(example);
-                setError("");
-                field.current?.focus();
-              }}
-            >
-              {example}
-            </button>
-          ),
-        )}
+        {[
+          "step == 4",
+          newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
+          ...(newton ? ["abs(dx) > 10"] : []),
+          "abs(fx) > abs(prev.fx)",
+        ].map((example) => (
+          <button
+            key={example}
+            onClick={() => {
+              setDraft(example);
+              setError("");
+              field.current?.focus();
+            }}
+          >
+            {example}
+          </button>
+        ))}
       </div>
       <p id="condition-help">
         Playback pauses when a condition becomes true. Use a variable, a
         comparison and a number or variable. Prefix a variable with{" "}
-        <code>prev.</code> for the previous step.
+        <code>prev.</code> for the previous step.{" "}
+        {newton &&
+          "Use dfx for the slope and dx for the change from the previous x."}
       </p>
       {breakpoints.length > 0 && (
         <ul>
@@ -265,7 +276,7 @@ export function Debugger({
               <dd>Previous</dd>
               <dd>Current</dd>
             </div>
-            {watched.map((name) => (
+            {("dfx" in current ? newtonWatched : watched).map((name) => (
               <div key={name}>
                 <dt>{name}</dt>
                 <dd>{previous?.[name] ?? "—"}</dd>
@@ -276,7 +287,7 @@ export function Debugger({
                       : ""
                   }
                 >
-                  {current[name]}
+                  {current[name] ?? "—"}
                 </dd>
               </div>
             ))}

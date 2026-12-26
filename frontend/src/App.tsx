@@ -25,12 +25,17 @@ import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import {
   examples,
+  newtonExamples,
   initial,
   format,
+  measure,
   post,
   type Fields,
-  type Trace,
+  type Calculation,
+  type Step,
+  type NewtonStep,
 } from "./model";
+import { NewtonGuide, newtonWarnings } from "./Newton";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
 import { Debugger } from "./Debugger";
@@ -39,7 +44,12 @@ import { Plot } from "./Plot";
 import "./style.css";
 import "./debugger.css";
 
+const methods = {
+  bisection: "Bisection Method",
+  "newton-raphson": "Newton-Raphson Method",
+};
 const labels = {
+  x0: "Starting value (x₀)",
   a: "Lower bound (a)",
   b: "Upper bound (b)",
   tolerance: "Tolerance (ε)",
@@ -54,27 +64,56 @@ const warnings: Record<string, string> = {
     "The interval shrank but the residual grew. Check for a discontinuity before using this estimate.",
 };
 
-function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
+function Results({
+  trace,
+  playback,
+}: {
+  trace: Calculation;
+  playback: Playback;
+}) {
   const { index, select, toggleStep, rules, stops } = playback;
   const debug = playback.open && trace.steps.length > 1;
   const { steps, status } = trace;
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
-  const warning = warnings[status];
+  const newton = "dfx" in last;
+  const warning = (newton ? newtonWarnings : warnings)[status];
   const uncertain = status === "Check continuity";
-  const metric = uncertain ? "Interval radius" : "Error bound";
+  const metric = newton
+    ? "|f(x)|"
+    : uncertain
+      ? "Interval radius"
+      : "Error bound";
   // Keep the displayed estimate inside the reported bracket, even after zooming to very small tolerances.
   const rounded = format(last.x, 10);
   const estimate =
-    Math.abs(Number(rounded) - last.x) > last.bound / 10
+    newton || Math.abs(Number(rounded) - last.x) > last.bound / 10
       ? String(last.x)
       : rounded;
+  const columns = newton
+    ? ["x", "f(x)", "f′(x)", "Next x", "Δx from prev."]
+    : [
+        "Lower (a)",
+        "Upper (b)",
+        endpoint ? "Root (x)" : "Midpoint (x)",
+        "f(x)",
+        metric,
+      ];
+  const values = (s: Step | NewtonStep, i: number) =>
+    "dfx" in s
+      ? [s.x, s.fx, s.dfx, s.next, i ? s.x - steps[i - 1].x : null]
+      : [s.a, s.b, s.x, s.fx, s.bound];
   const csv = [
-    "iteration,a,b,x,f(x)," + (uncertain ? "interval_radius" : "error_bound"),
-    ...steps.map((s, i) =>
-      [endpoint ? 0 : i + 1, s.a, s.b, s.x, s.fx, s.bound].join(","),
-    ),
+    newton
+      ? "step,x,f(x),dfx,next_x,dx_from_previous"
+      : "iteration,a,b,x,f(x)," +
+        (uncertain ? "interval_radius" : "error_bound"),
+    ...steps.map((s, i) => [endpoint ? 0 : i + 1, ...values(s, i)].join(",")),
   ].join("\n");
+  const finalMetric = measure(last);
+  const lastChange =
+    steps.length > 1 ? Math.abs(last.x - steps[steps.length - 2].x) : null;
+  const summaryValue = newton ? lastChange : last.fx;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = scroller.current!;
@@ -100,19 +139,28 @@ function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
           </strong>
         </div>
         <div>
-          {uncertain ? "Last midpoint" : "Root estimate"}
+          {newton && warning
+            ? "Last x"
+            : uncertain
+              ? "Last midpoint"
+              : "Root estimate"}
           <strong title={String(last.x)}>{estimate}</strong>
         </div>
         <div>
-          f(x) at estimate
-          <strong title={String(last.fx)}>{format(last.fx)}</strong>
+          {newton ? "Last |Δx|" : "f(x) at estimate"}
+          <strong title={summaryValue?.toString()}>
+            {summaryValue === null ? "—" : format(summaryValue)}
+          </strong>
         </div>
         <div>
           {metric}
-          <strong title={String(last.bound)}>{format(last.bound)}</strong>
+          <strong title={String(finalMetric)}>{format(finalMetric)}</strong>
         </div>
         <div>
-          Iterations<strong>{endpoint ? 0 : steps.length}</strong>
+          Iterations
+          <strong>
+            {endpoint ? 0 : newton ? steps.length - 1 : steps.length}
+          </strong>
         </div>
       </section>
       {warning && <div role="alert">{warning}</div>}
@@ -123,7 +171,7 @@ function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
             Iteration history
           </h2>
           <a
-            download="bisection.csv"
+            download={newton ? "newton-raphson.csv" : "bisection.csv"}
             href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}
           >
             <Download />
@@ -136,11 +184,9 @@ function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
               <tr>
                 {debug && <th>Break</th>}
                 <th>Step</th>
-                <th>Lower (a)</th>
-                <th>Upper (b)</th>
-                <th>{endpoint ? "Root" : "Midpoint"} (x)</th>
-                <th>f(x)</th>
-                <th>{metric}</th>
+                {columns.map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -175,9 +221,9 @@ function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
                       {endpoint ? 0 : i + 1}
                     </button>
                   </td>
-                  {[s.a, s.b, s.x, s.fx, s.bound].map((v, j) => (
-                    <td title={String(v)} key={j}>
-                      {format(v, 10)}
+                  {values(s, i).map((v, j) => (
+                    <td title={v === null ? undefined : String(v)} key={j}>
+                      {v === null ? "—" : format(v, 10)}
                     </td>
                   ))}
                 </tr>
@@ -191,8 +237,19 @@ function Results({ trace, playback }: { trace: Trace; playback: Playback }) {
 }
 
 export function App() {
+  const newton =
+    location.pathname.replace(/\/$/, "") === "/methods/newton-raphson";
+  const method = newton ? "newton-raphson" : "bisection";
+  const title = methods[method];
+  const inputs = newton
+    ? (["x0", "tolerance", "limit"] as const)
+    : (["a", "b", "tolerance", "limit"] as const);
   const [fields, setFields] = useState(initial);
-  const [run, setRun] = useState<{ fn: string; trace: Trace; id: number }>();
+  const [run, setRun] = useState<{
+    fn: string;
+    trace: Calculation;
+    id: number;
+  }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const playback = usePlayback(run?.trace, +fields.tolerance);
@@ -212,10 +269,9 @@ export function App() {
     setBusy(true);
     setError("");
     try {
-      const trace = await post<Trace>("bisection", {
+      const trace = await post<Calculation>(method, {
         function: values.function,
-        a: +values.a,
-        b: +values.b,
+        ...(newton ? { x0: +values.x0 } : { a: +values.a, b: +values.b }),
         tolerance: +values.tolerance,
         limit: +values.limit,
       });
@@ -231,6 +287,7 @@ export function App() {
   }
 
   useEffect(() => {
+    document.title = title + " · Numerical Analysis";
     void solve(initial);
     function outside(e: PointerEvent) {
       if (!picker.current?.contains(e.target as Node)) setOpen(false);
@@ -281,7 +338,7 @@ export function App() {
         <div className="heading">
           <div>
             <div className="category">Root finding</div>
-            <h1>Bisection Method</h1>
+            <h1>{title}</h1>
           </div>
           <div className="heading-tools">
             <button
@@ -328,7 +385,7 @@ export function App() {
                 </button>
                 {open && (
                   <div className="dropdown">
-                    {examples.map((ex) => (
+                    {(newton ? newtonExamples : examples).map((ex) => (
                       <button
                         type="button"
                         key={ex.function}
@@ -367,8 +424,11 @@ export function App() {
                 />
                 <Preview key={fields.function} expression={fields.function} />
               </div>
-              {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-                <label key={k}>
+              {inputs.map((k) => (
+                <label
+                  key={k}
+                  className={k === "x0" ? "start-value" : undefined}
+                >
                   {labels[k]}
                   <input
                     required
@@ -440,7 +500,9 @@ export function App() {
               />
             )}
             <Explanation
-              trace={run.trace}
+              step={run.trace.steps[index]}
+              status={run.trace.status}
+              next={run.trace.steps[index + 1]}
               index={index}
               tolerance={+fields.tolerance}
             />
@@ -466,25 +528,29 @@ export function App() {
               <X />
             </button>
           </div>
-          <a
-            aria-current="page"
-            href="/methods/bisection"
-            onClick={(e) => {
-              e.preventDefault();
-              history.replaceState(null, "", "/methods/bisection");
-              menu.current?.close();
-            }}
-          >
-            Bisection Method
-            <Check />
-          </a>
+          {Object.entries(methods).map(([slug, name]) => (
+            <a
+              key={slug}
+              aria-current={slug === method ? "page" : undefined}
+              href={"/methods/" + slug}
+              onClick={(e) => {
+                if (slug !== method) return;
+                e.preventDefault();
+                history.replaceState(null, "", "/methods/" + slug);
+                menu.current?.close();
+              }}
+            >
+              {name}
+              {slug === method && <Check />}
+            </a>
+          ))}
         </div>
       </dialog>
       <dialog ref={guide} aria-label="Method guide">
         <div className="bar">
           <h2>
             <BookOpen />
-            Bisection Method
+            {title}
           </h2>
           <button aria-label="Close" onClick={() => guide.current?.close()}>
             <X />
@@ -498,33 +564,41 @@ export function App() {
           </p>
           <code>sin, cos, tan, sqrt, abs, exp, ln, log</code>
           <p>Both ln and log are natural logarithms.</p>
-          <h3>How the interval shrinks</h3>
-          <p>
-            Choose a continuous function on [a, b] with opposite signs at the
-            endpoints. A jump or pole can look like a root. Check continuity
-            yourself.
-          </p>
-          <code>x = (a + b) / 2</code>
-          <p>
-            Evaluate f(x) at the midpoint. Keep the half with opposite endpoint
-            signs. If f(x) is zero, stop.
-          </p>
-          <h3>Reading the results</h3>
-          <p>
-            The error bound is the maximum distance from the midpoint to either
-            endpoint. Stop when it falls to the tolerance or below. The residual
-            f(x) measures how close the function value is to zero.
-          </p>
-          <p>
-            The summary shows the final estimate. The equation and sign test
-            explain the selected step. Convergence plots the error bound on a
-            logarithmic scale against the tolerance. Zero has its own row
-            outside the log scale.
-          </p>
-          <p>
-            Select a table row or drag the slider to inspect an earlier step.
-            Use <b>Follow interval</b> to zoom into the active bracket.
-          </p>
+          {newton ? (
+            <NewtonGuide />
+          ) : (
+            <>
+              <h3>How the interval shrinks</h3>
+              <p>
+                Choose a continuous function on [a, b] with opposite signs at
+                the endpoints. A jump or pole can look like a root. Check
+                continuity yourself.
+              </p>
+              <code>x = (a + b) / 2</code>
+              <p>
+                Evaluate f(x) at the midpoint. Keep the half with opposite
+                endpoint signs. If f(x) is zero, stop.
+              </p>
+              <h3>Reading the results</h3>
+              <p>
+                The error bound is the maximum distance from the midpoint to
+                either endpoint. Stop when it falls to the tolerance or below.
+                The residual f(x) measures how close the function value is to
+                zero.
+              </p>
+              <p>
+                The summary shows the final estimate. The equation and sign test
+                explain the selected step. Convergence plots the error bound on
+                a logarithmic scale against the tolerance. Zero has its own row
+                outside the log scale.
+              </p>
+              <p>
+                Select a table row or drag the slider to inspect an earlier
+                step. Use <b>Follow interval</b> to zoom into the active
+                bracket.
+              </p>
+            </>
+          )}
           <h3>Numerical debugger</h3>
           <p>
             Open Debugger to inspect the recorded steps. Click a circle in
@@ -534,11 +608,21 @@ export function App() {
             the current step. Next breakpoint skips directly to the next stop.
           </p>
           <p>
-            Use step, a, b, x, fa, fb, fx, width, bound or tolerance. Here fa,
-            fb and fx are the function values at a, b and x. Width is b − a.
-            Bound is the recorded error bound or interval radius. Compare using{" "}
-            <code>&lt; &lt;= == != &gt;= &gt;</code>. Closing the debugger
-            suspends breakpoints. Reset clears them.
+            {newton ? (
+              <>
+                Use step, x, fx, dfx, dx, next or tolerance. Here dfx is the
+                slope, dx is the change from the previous x and next is the
+                accepted next estimate.
+              </>
+            ) : (
+              <>
+                Use step, a, b, x, fa, fb, fx, width, bound or tolerance. Here
+                fa, fb and fx are the function values at a, b and x. Width is b
+                − a. Bound is the recorded error bound or interval radius.
+              </>
+            )}{" "}
+            Compare using <code>&lt; &lt;= == != &gt;= &gt;</code>. Closing the
+            debugger suspends breakpoints. Reset clears them.
           </p>
         </article>
       </dialog>

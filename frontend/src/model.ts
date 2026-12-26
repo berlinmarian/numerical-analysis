@@ -15,7 +15,12 @@ export const examples = [
   { function: "exp(-x) - x", a: "0", b: "1" },
   { function: "log(x) - 1", a: "2", b: "4" },
 ];
-export const initial = { ...examples[0], tolerance: "0.000001", limit: "100" };
+export const initial = {
+  ...examples[0],
+  x0: "2",
+  tolerance: "0.000001",
+  limit: "100",
+};
 export type Fields = typeof initial;
 
 export async function post<T>(
@@ -45,4 +50,23 @@ export function format(n: number, digits = 8) {
   if (n === 0) return "0";
   if (Math.abs(n) < 1e-5 || Math.abs(n) >= 1e8) return n.toExponential(4);
   return String(+n.toPrecision(digits));
+}
+
+export type NewtonStep = {
+  x: number;
+  fx: number;
+  dfx: number | null;
+  next: number | null;
+};
+export type Calculation = Trace | { steps: NewtonStep[]; status: string };
+export const newtonExamples = [
+  { function: "x^3 - 4*x + 1", x0: "2" },
+  { function: "cos(x) - x", x0: "1" },
+  { function: "x^2 - 2", x0: "1" },
+  { function: "x^3 - 2*x + 2", x0: "0" },
+  { function: "x^2 + 1", x0: "0" },
+];
+
+export function measure(step: Step | NewtonStep) {
+  return "bound" in step ? step.bound : Math.abs(step.fx);
 }

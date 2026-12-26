@@ -14,7 +14,7 @@ import {
   Pause,
 } from "lucide-react";
 import { Convergence } from "./Convergence";
-import { format, post, type Trace } from "./model";
+import { format, post, measure, type Calculation } from "./model";
 
 // Index by the trace, so replaying or jumping to a step always restores its color.
 const intervalColors = [
@@ -40,8 +40,26 @@ function ticks(min: number, max: number, count: number) {
   );
 }
 
+// Clip to the viewport in pixel space so steep tangents keep their slope.
+function tangentPath(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  slope: number,
+  radius: number,
+  extent: number,
+) {
+  const m = -((slope * radius) / extent) * (h / w);
+  if (!Number.isFinite(m)) return `M${x} 0V${h}`;
+  if (!m) return `M0 ${y}H${w}`;
+  const start = Math.max(0, x + (m > 0 ? -y : h - y) / m);
+  const end = Math.min(w, x + (m > 0 ? h - y : -y) / m);
+  return `M${start} ${y + (start - x) * m}L${end} ${y + (end - x) * m}`;
+}
+
 type Props = {
-  trace: Trace;
+  trace: Calculation;
   fn: string;
   tolerance: number;
   playing: boolean;
@@ -62,11 +80,13 @@ export function Plot({
   const { steps } = trace;
   const first = steps[0],
     step = steps[index];
-  const span = first.b - first.a;
+  const newton = "dfx" in step;
+  const followLabel = newton ? "Follow tangent" : "Follow interval";
   const [zoom, setZoom] = useState(0);
   const [track, setTrack] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
   const color = stepColor(index);
+  const tangentColor = color === intervalColors[0] ? "#00547e" : color;
   const [convergence, setConvergence] = useState(false);
   const [hover, setHover] = useState<number>();
   const [size, setSize] = useState({ width: 640, height: 300 });
@@ -83,12 +103,24 @@ export function Plot({
     return () => observer.disconnect();
   }, []);
 
-  const base = Math.abs(first.x) <= span * 1.6 ? 0 : first.x;
-  const center = track || zoom > 0 ? step.x : base;
-  const radius = Math.max(
-    (track ? step.b - step.a : 3 * span) * 2 ** -zoom,
-    Math.max(1e-300, 1e-13 * Math.abs(center)),
-  );
+  const focus = track || zoom > 0;
+  let center: number, scale: number;
+  if ("a" in first && "a" in step) {
+    const span = first.b - first.a;
+    const base = Math.abs(first.x) <= span * 1.6 ? 0 : first.x;
+    center = focus ? step.x : base;
+    scale = track ? step.b - step.a : 3 * span;
+  } else {
+    const points = steps.map((s) => s.x);
+    const left = Math.min(...points),
+      right = Math.max(...points);
+    const next = "next" in step ? step.next : null;
+    const other = next ?? steps[index - 1]?.x ?? step.x;
+    const width = right - left || Math.max(1, Math.abs(step.x) * 0.5);
+    center = track ? (step.x + other) / 2 : focus ? step.x : (left + right) / 2;
+    scale = track ? Math.abs(other - step.x) || width : width * 1.35;
+  }
+  const radius = Math.max(scale * 2 ** -zoom, 1e-300, 1e-13 * Math.abs(center));
   const min = center - radius,
     max = center + radius;
   useEffect(() => {
@@ -115,7 +147,7 @@ export function Plot({
     Math.max(
       1e-300,
       peak * 1.47,
-      Math.abs(track || zoom > 0 ? step.fx : first.fx) * 1.25,
+      Math.abs(focus || newton ? step.fx : first.fx) * 1.25,
     ),
   );
   const X = (x: number) => w * ((x - min) / (max - min));
@@ -168,7 +200,7 @@ export function Plot({
           </button>
         </div>
         {convergence ? (
-          <span className="readout">{format(step.bound)}</span>
+          <span className="readout">{format(measure(step))}</span>
         ) : (
           <div className="tools">
             <button
@@ -188,9 +220,9 @@ export function Plot({
               <Plus />
             </button>
             <button
-              aria-label="Follow interval"
+              aria-label={followLabel}
               aria-pressed={track}
-              title="Follow interval"
+              title={followLabel}
               onClick={() => {
                 setTrack(!track);
                 setZoom(0);
@@ -227,7 +259,16 @@ export function Plot({
               width="100%"
               height="100%"
               role="img"
-              aria-label={fn + " on [" + step.a + ", " + step.b + "]"}
+              aria-label={
+                newton
+                  ? fn +
+                    " at x = " +
+                    step.x +
+                    ", slope " +
+                    (step.dfx ?? "undefined") +
+                    (step.next !== null ? ", next x = " + step.next : "")
+                  : fn + " on [" + step.a + ", " + step.b + "]"
+              }
               onPointerMove={(e) =>
                 setHover(
                   Math.min(
@@ -254,14 +295,16 @@ export function Plot({
                   <path key={i} d={`M0 ${Y(v)}H${w}`} />
                 ))}
               </g>
-              <rect
-                x={X(step.a)}
-                y="0"
-                width={Math.max(1, X(step.b) - X(step.a))}
-                height={h}
-                fill={color}
-                opacity=".17"
-              />
+              {!newton && (
+                <rect
+                  x={X(step.a)}
+                  y="0"
+                  width={Math.max(1, X(step.b) - X(step.a))}
+                  height={h}
+                  fill={color}
+                  opacity=".17"
+                />
+              )}
               <path stroke="#637989" d={`M0 ${h / 2}H${w} M${axisY} 0V${h}`} />
               {xTicks.map(
                 (v, i) =>
@@ -280,7 +323,7 @@ export function Plot({
               {yTicks.map(
                 (v, i) =>
                   v !== 0 &&
-                  Y(v) > 13 &&
+                  Y(v) > (axisY < 55 ? 45 : 13) &&
                   Y(v) < h - 5 && (
                     <text
                       textAnchor={axisY < 55 ? "start" : "end"}
@@ -300,27 +343,28 @@ export function Plot({
                   y
                 </text>
               )}
-              {[step.a, step.b].map((v, i) => (
-                <g key={i}>
-                  <path
-                    d={`M${X(v)} 0V${h}`}
-                    stroke={color}
-                    strokeDasharray="5 4"
-                    strokeWidth="1.4"
-                  />
-                  {X(step.b) - X(step.a) > 36 && (
-                    <text
-                      textAnchor="middle"
-                      className="bound"
-                      style={{ fill: color }}
-                      x={X(v) + (i ? -11 : 11)}
-                      y="19"
-                    >
-                      {i ? "b" : "a"}
-                    </text>
-                  )}
-                </g>
-              ))}
+              {!newton &&
+                [step.a, step.b].map((v, i) => (
+                  <g key={i}>
+                    <path
+                      d={`M${X(v)} 0V${h}`}
+                      stroke={color}
+                      strokeDasharray="5 4"
+                      strokeWidth="1.4"
+                    />
+                    {X(step.b) - X(step.a) > 36 && (
+                      <text
+                        textAnchor="middle"
+                        className="bound"
+                        style={{ fill: color }}
+                        x={X(v) + (i ? -11 : 11)}
+                        y="19"
+                      >
+                        {i ? "b" : "a"}
+                      </text>
+                    )}
+                  </g>
+                ))}
               <path
                 stroke="#008de1"
                 strokeWidth="2.8"
@@ -328,6 +372,21 @@ export function Plot({
                 strokeLinejoin="round"
                 d={path}
               />
+              {newton && step.dfx !== null && (
+                <g stroke={tangentColor} strokeWidth="2">
+                  <title>Tangent at x = {step.x}</title>
+                  <path
+                    fill="none"
+                    strokeDasharray="7 4"
+                    d={tangentPath(x, y, w, h, step.dfx, radius, extent)}
+                  />
+                  {step.next !== null && (
+                    <circle cx={X(step.next)} cy={Y(0)} r="5" fill="white">
+                      <title>Next x = {step.next}</title>
+                    </circle>
+                  )}
+                </g>
+              )}
               <path
                 stroke="#121d25"
                 strokeDasharray="3 3"
@@ -397,11 +456,26 @@ export function Plot({
             ) : (
               <div className="legend">
                 <span>f(x)</span>
-                <span className="interval-key">
-                  <i aria-hidden="true" style={{ color }} />
-                  Interval
+                {newton ? (
+                  step.dfx !== null && (
+                    <span className="interval-key">
+                      <i
+                        className="tangent-key"
+                        aria-hidden="true"
+                        style={{ color: tangentColor }}
+                      />
+                      Tangent
+                    </span>
+                  )
+                ) : (
+                  <span className="interval-key">
+                    <i aria-hidden="true" style={{ color }} />
+                    Interval
+                  </span>
+                )}
+                <span>
+                  {newton ? "Current x" : endpoint ? "Root" : "Midpoint"}
                 </span>
-                <span>{endpoint ? "Root" : "Midpoint"}</span>
               </div>
             )}
           </>

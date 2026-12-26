@@ -18,6 +18,18 @@ app.MapPost("/api/bisection", (Experiment input) =>
     }
 });
 
+app.MapPost("/api/newton-raphson", (NewtonExperiment input) =>
+{
+    try
+    {
+        return Results.Ok(NewtonRaphson.Run(input));
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(new { error = error.Message });
+    }
+});
+
 app.MapPost("/api/preview", (Preview input) =>
 {
     try

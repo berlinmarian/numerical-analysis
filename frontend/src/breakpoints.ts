@@ -1,9 +1,26 @@
-import type { Trace } from "./model";
+import type { Calculation } from "./model";
 
 export type Breakpoint = { condition: string; enabled: boolean };
 
-export function variables(trace: Trace, index: number, tolerance: number) {
-  const { a, b, x, fa, fb, fx, bound } = trace.steps[index];
+export function variables(
+  trace: Calculation,
+  index: number,
+  tolerance: number,
+) {
+  const current = trace.steps[index];
+  if ("dfx" in current) {
+    const { x, fx, dfx, next } = current;
+    return {
+      step: index + 1,
+      x,
+      fx,
+      dfx: dfx ?? undefined,
+      next: next ?? undefined,
+      dx: index ? x - trace.steps[index - 1].x : undefined,
+      tolerance,
+    };
+  }
+  const { a, b, x, fa, fb, fx, bound } = current;
   return {
     step: trace.status === "Endpoint root" ? 0 : index + 1,
     a,
@@ -31,10 +48,22 @@ export const watched = [
   "bound",
   "tolerance",
 ] as const;
-const names = ["step", ...watched] as const;
+export const newtonWatched = [
+  "x",
+  "fx",
+  "dfx",
+  "next",
+  "dx",
+  "tolerance",
+] as const;
+type Name = keyof Values;
 
 // A single comparison over recorded values. Never execute text as JavaScript.
-function operand(source: string, allowNumber: boolean): Read | undefined {
+function operand(
+  source: string,
+  allowNumber: boolean,
+  allowed: readonly Name[],
+): Read | undefined {
   if (allowNumber && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/.test(source)) {
     const n = Number(source);
     if (Number.isFinite(n)) return () => n;
@@ -43,7 +72,7 @@ function operand(source: string, allowNumber: boolean): Read | undefined {
   const reference = absolute?.[1] ?? source;
   const prior = reference.startsWith("prev.");
   const key = prior ? reference.slice(5) : reference;
-  const name = names.find((n) => n === key);
+  const name = allowed.find((n) => n === key);
   if (!name) return;
   return (now, previous) => {
     const value = (prior ? previous : now)?.[name];
@@ -60,14 +89,15 @@ const comparisons: Record<string, (a: number, b: number) => boolean> = {
   "!=": (a, b) => a !== b,
 };
 
-export function parseCondition(input: string) {
+export function parseCondition(input: string, newton = false) {
   const match = /^([^=<>!]+)(==|!=|<=|>=|<|>)([^=<>!]+)$/.exec(
     input.trim().toLowerCase(),
   );
   if (!match) return;
   const [, lhs, op, rhs] = match;
-  const left = operand(lhs.trim(), false);
-  const right = operand(rhs.trim(), true);
+  const allowed: Name[] = ["step", ...(newton ? newtonWatched : watched)];
+  const left = operand(lhs.trim(), false, allowed);
+  const right = operand(rhs.trim(), true, allowed);
   if (!left || !right) return;
   return (now: Values, previous?: Values) => {
     const a = left(now, previous),
@@ -78,7 +108,10 @@ export function parseCondition(input: string) {
 
 // Stop on entry to a range, not on every subsequent step inside it.
 export function stopsFor(condition: string, frames: Values[]) {
-  const matches = parseCondition(condition);
+  const matches = parseCondition(
+    condition,
+    !!frames.length && "dfx" in frames[0],
+  );
   const stops: number[] = [];
   let inside = false;
   frames.forEach((frame, i) => {

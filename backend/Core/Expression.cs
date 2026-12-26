@@ -1,5 +1,5 @@
 using System.Globalization;
-using Function = System.Func<double, double>;
+using Function = System.Func<NumericalAnalysis.Dual, NumericalAnalysis.Dual>;
 
 namespace NumericalAnalysis;
 
@@ -13,7 +13,17 @@ public sealed class Expression
 
     private record Term(Function Evaluate, string Latex);
 
-    public static Function Parse(string? source) => Compile(source).Evaluate;
+    public static Func<double, double> Parse(string? source)
+    {
+        var evaluate = Compile(source).Evaluate;
+        return x => evaluate(x).Value;
+    }
+
+    public static Func<double, Dual> Differentiate(string? source)
+    {
+        var evaluate = Compile(source).Evaluate;
+        return x => evaluate(new Dual(x, 1));
+    }
     public static string ToLatex(string? source) => Compile(source).Latex;
 
     private static Term Compile(string? source)
@@ -87,7 +97,7 @@ public sealed class Expression
         var atom = Atom();
         if (!Take('^')) return atom;
         var power = Unary();
-        return new(x => Math.Pow(atom.Evaluate(x), power.Evaluate(x)), $"{{{atom.Latex}}}^{{{power.Latex}}}");
+        return new(x => Dual.Pow(atom.Evaluate(x), power.Evaluate(x)), $"{{{atom.Latex}}}^{{{power.Latex}}}");
     }
 
     private Term Parentheses()
@@ -115,9 +125,9 @@ public sealed class Expression
             if (name == "e") return new(_ => Math.E, "e");
             Function operation = name switch
             {
-                "sin" => Math.Sin, "cos" => Math.Cos, "tan" => Math.Tan,
-                "ln" or "log" => Math.Log, "exp" => Math.Exp,
-                "sqrt" => Math.Sqrt, "abs" => Math.Abs,
+                "sin" => Dual.Sin, "cos" => Dual.Cos, "tan" => Dual.Tan,
+                "ln" or "log" => Dual.Log, "exp" => Dual.Exp,
+                "sqrt" => Dual.Sqrt, "abs" => Dual.Abs,
                 _ => throw Error($"Unknown symbol '{name}'. See the method guide.")
             };
             var inner = Parentheses();

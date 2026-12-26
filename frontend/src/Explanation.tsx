@@ -1,5 +1,6 @@
+import { NewtonExplanation } from "./Newton";
 import { Formula } from "./Formula";
-import { format, type Trace } from "./model";
+import { format, type Step, type NewtonStep } from "./model";
 
 function number(n: number) {
   const [base, power] = String(n).split("e");
@@ -20,17 +21,29 @@ const reasons: Record<string, string> = {
 };
 
 export function Explanation({
-  trace,
+  step,
+  next,
+  status,
   index,
   tolerance,
 }: {
-  trace: Trace;
+  step: Step | NewtonStep;
+  next?: Step | NewtonStep;
+  status: string;
   index: number;
   tolerance: number;
 }) {
-  const { steps, status } = trace;
-  const { a, b, x, fx, fa, fb, bound } = steps[index];
-  const next = steps[index + 1];
+  if ("dfx" in step)
+    return (
+      <NewtonExplanation
+        step={step}
+        status={status}
+        index={index}
+        tolerance={tolerance}
+      />
+    );
+  const interval = next && "a" in next ? next : undefined;
+  const { a, b, x, fx, fa, fb, bound } = step;
   const endpoint = status === "Endpoint root";
   const lower = Math.sign(fa) === Math.sign(fx);
   const matched = lower ? "a" : "b";
@@ -57,15 +70,15 @@ export function Explanation({
         </div>
       </div>
       <div>
-        <h3>{next ? "Next interval" : "Stop · " + status}</h3>
-        {next ? (
+        <h3>{interval ? "Next interval" : "Stop · " + status}</h3>
+        {interval ? (
           <>
             <p>
               f({matched}) and f(x) have the same sign. Replace {matched} with
               x.
             </p>
             <code>
-              [{next.a}, {next.b}]
+              [{interval.a}, {interval.b}]
             </code>
           </>
         ) : (

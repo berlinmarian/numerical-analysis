@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { stopsFor, variables, type Breakpoint } from "./breakpoints";
-import type { Trace } from "./model";
+import type { Calculation } from "./model";
 
-export function usePlayback(trace: Trace | undefined, tolerance: number) {
+export function usePlayback(trace: Calculation | undefined, tolerance: number) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [open, setOpen] = useState(false);

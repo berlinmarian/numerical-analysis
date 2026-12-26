@@ -1,8 +1,8 @@
 # Numerical Analysis
 
-An interactive Bisection Method experiment. Inspect how a sign-changing interval shrinks, play the trace, or select a table row to see its geometry. **Follow interval** keeps the active bracket in view. The summary always describes the final estimate. Export CSV preserves the unrounded numerical trace.
+Explore root finding with **Bisection Method** and **Newton-Raphson Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
-## Inspect a calculation
+## Inspect Bisection Method
 
 1. Type a function to see its KaTeX preview. The C# expression parser supplies both the preview and the evaluator.
 2. Run the calculation and select a step. The explanation shows the midpoint calculation, the signs of f(a), f(x) and f(b), and which endpoint changes. At the last step it explains why the solver stopped.
@@ -10,15 +10,28 @@ An interactive Bisection Method experiment. Inspect how a sign-changing interval
 4. The interval changes color each step and repeats every six steps. Enable **Show previous points** below the function plot to see earlier midpoints as small hollow circles in their original colors. The current point stays solid.
 5. For very narrow intervals, **Follow interval** displays horizontal offsets (Δx) relative to the marked center.
 
+## Inspect Newton-Raphson Method
+
+Open [Newton-Raphson Method](http://127.0.0.1:5173/methods/newton-raphson). Enter a function and starting value. The C# parser computes the slope with forward-mode automatic differentiation. The dashed tangent meets the x-axis at the next estimate, marked by a hollow circle. Use **Follow tangent** to keep the current update in view.
+
+With `x^3 - 4*x + 1` at x₀ = 2, the first slope is 8 and the next estimate is 2 − 1/8 = 1.875. Step 1 is the starting point. Each iteration adds one evaluated point, so three updates produce four rows. The final row has no next estimate. Δx measures the change from the previous row.
+
+**Convergence** plots the residual magnitude |f(x)|. Newton-Raphson stops successfully when |f(x)| ≤ ε. Bisection uses a bound on distance along x. The same tolerance can represent very different accuracies across these methods, especially near a flat root.
+
+- Try `x^3 - 2*x + 2` from 0. The estimates repeat 0 → 1 → 0 and the solver reports **Cycle detected**.
+- Try `x^2 + 1` from 0. The horizontal tangent produces **Zero derivative**. An undefined or non-finite derivative stops the run as **Undefined slope**.
+- Accepted estimates must stay within ±10¹². A step outside this range, an invalid function value, a rounded-away update or the iteration limit stops the trace at the last evaluated point.
+
 ## Numerical debugger
 
 Open **Debugger** after a calculation to compare the previous and current values. The debugger controls playback of the recorded trace. The solver has already finished, so breakpoints leave the result and CSV unchanged.
 
-Try the default example. Select `abs(fx) > abs(prev.fx)`, click **Add**, then **Continue**. Playback pauses at step 4. The interval width has halved, yet the residual magnitude has grown from about 0.092 to 0.296. **Next breakpoint** jumps directly to the next stop. **Restart** returns to the first step.
+Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add**, then **Continue**. Playback pauses at step 4. The interval width has halved, yet the residual magnitude has grown from about 0.092 to 0.296. **Next breakpoint** jumps directly to the next stop. **Restart** returns to the first step.
 
 - Click a circle in **Iteration history** to pin a step. Filled circles mark pins. Highlighted step numbers show all active stops.
 - Enter one comparison using `<`, `<=`, `==`, `!=`, `>=` or `>`. Compare a variable to a number or another variable, for example `width < 1e-3` or `bound <= tolerance`.
-- Use `step`, `a`, `b`, `x`, `fa`, `fb`, `fx`, `width`, `bound` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with a missing previous value are false.
+- Both methods expose `step`, `x`, `fx` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with missing values are false.
+- Bisection adds `a`, `b`, `fa`, `fb`, `width` and `bound`. Newton-Raphson adds `dfx` (slope), `dx` (change from the previous x) and `next` (accepted next x). Try `abs(dx) > 0.1` in the default Newton-Raphson example to stop at step 2.
 - A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. Recalculating reuses them. **Reset** clears them.
 
 ## Run locally
@@ -37,7 +50,7 @@ dotnet run --project backend/Api --urls http://127.0.0.1:5080
 npm --prefix frontend run dev
 ```
 
-## Example
+## Bisection example
 
 Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of [1.75, 1.875] is 1.8125. Both f(1.75) and f(1.8125) are negative, so the next interval is [1.8125, 1.875]. After 20 steps the estimate is approximately 1.860806465 with an interval-based error bound below 0.000001.
 
@@ -48,8 +61,8 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 
 ## Development
 
-- `backend/Core` contains the expression parser and bisection trace. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection for the trace, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Core` contains the expression parser, automatic differentiation and both solvers. It has no web dependencies.
+- `backend/Api` exposes POST /api/bisection and POST /api/newton-raphson for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh

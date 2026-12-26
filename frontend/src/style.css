@@ -926,3 +926,26 @@ h3 {
     padding: 0 4px;
   }
 }
+.start-value {
+  grid-column: 1/-1;
+}
+.drawer a:not([aria-current]) {
+  background: white;
+  border-color: transparent;
+  color: var(--ink);
+}
+.drawer a:not([aria-current]):hover {
+  background: #f4f8fb;
+}
+.legend .interval-key .tangent-key {
+  height: 0;
+  width: 16px;
+  border: none;
+  border-top: 2px dashed currentColor;
+}
+@media (max-width: 820px) {
+  .heading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

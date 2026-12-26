@@ -1,7 +1,7 @@
-import { type Trace } from "./model";
+import { measure, type Calculation } from "./model";
 
 type Props = {
-  trace: Trace;
+  trace: Calculation;
   index: number;
   tolerance: number;
   width: number;
@@ -20,16 +20,22 @@ export function Convergence({
   const { steps, status } = trace;
   const count = steps.length;
   const current = steps[index];
-  const zero = steps[count - 1].bound === 0;
+  const zero = measure(steps[count - 1]) === 0;
   const metric =
-    status === "Check continuity" ? "Interval radius" : "Error bound";
+    "dfx" in current
+      ? "|f(x)|"
+      : status === "Check continuity"
+        ? "Interval radius"
+        : "Error bound";
   const first = status === "Endpoint root" ? 0 : 1;
   const left = 55,
     right = width - 24,
     top = 53,
     bottom = height - 36;
   const logBottom = zero ? bottom - 29 : bottom;
-  const logs = steps.filter((s) => s.bound > 0).map((s) => Math.log10(s.bound));
+  const logs = steps
+    .filter((s) => measure(s) > 0)
+    .map((s) => Math.log10(measure(s)));
   const target = Math.log10(tolerance);
   const low = Math.floor(Math.min(...logs, target));
   const high = Math.max(low + 1, Math.ceil(Math.max(...logs, target)));
@@ -69,7 +75,7 @@ export function Convergence({
           " by iteration, step " +
           (first + index) +
           ": " +
-          current.bound +
+          measure(current) +
           ", tolerance " +
           tolerance
         }
@@ -136,18 +142,18 @@ export function Convergence({
           <circle
             key={i}
             cx={x(i)}
-            cy={y(s.bound)}
+            cy={y(measure(s))}
             r={count > 55 ? 1.5 : 3.5}
             fill="#008de1"
           >
             <title>
-              Step {first + i} · {s.bound}
+              Step {first + i} · {measure(s)}
             </title>
           </circle>
         ))}
         <circle
           cx={x(index)}
-          cy={y(current.bound)}
+          cy={y(measure(current))}
           r="6"
           fill="#111b24"
           stroke="white"

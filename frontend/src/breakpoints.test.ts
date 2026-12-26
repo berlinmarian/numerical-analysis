@@ -64,3 +64,21 @@ describe("breakpoint comparisons", () => {
     );
   });
 });
+
+it("matches Newton variables only when present and keeps missing values distinct from zero", () => {
+  const calculation = {
+    status: "Zero derivative",
+    steps: [
+      { x: 1, fx: 2, dfx: 2, next: 0 },
+      { x: 0, fx: 1, dfx: 0, next: null },
+    ],
+  };
+  const points = calculation.steps.map((_, i) =>
+    variables(calculation, i, 1e-6),
+  );
+  expect(stopsFor("abs(dfx) < 0.0001", points)).toEqual([1]);
+  expect(stopsFor("prev.next == x", points)).toEqual([1]);
+  expect(stopsFor("next != 0", points)).toEqual([]);
+  expect(stopsFor("abs(dx) > 0.5", points)).toEqual([1]);
+  expect(parseCondition("width > 1", true)).toBeUndefined();
+});

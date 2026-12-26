@@ -194,3 +194,68 @@ it.skipIf(!origin)(
   },
   9000,
 );
+
+it.skipIf(!origin)(
+  "links Newton tangents, residuals, CSV and method-specific debugger values",
+  async () => {
+    history.replaceState(null, "", "/methods/newton-raphson");
+    try {
+      render(<App />);
+      await screen.findByText("Converged");
+      expect(screen.getByLabelText("Starting value (x₀)")).toHaveProperty(
+        "value",
+        "2",
+      );
+      const graph = screen.getByRole("img");
+      expect(graph.getAttribute("aria-label")).toContain(
+        "slope 8, next x = 1.875",
+      );
+      expect(graph.textContent).toContain("Tangent at x = 2");
+      const csv = screen.getByText("Export CSV").getAttribute("href")!;
+      const rows = decodeURIComponent(csv).split("\n");
+      expect(rows[1]).toBe("1,2,1,8,1.875,");
+      expect(rows[2].split(",").at(-1)).toBe("-0.125");
+      fireEvent.click(screen.getByLabelText("Follow tangent"));
+      fireEvent.click(screen.getByText("Debugger"));
+      const add = (value: string) => {
+        fireEvent.change(screen.getByLabelText("Breakpoint condition"), {
+          target: { value },
+        });
+        fireEvent.click(screen.getByLabelText("Add breakpoint"));
+      };
+      add("width < 1");
+      expect(screen.getByText(/Enter one comparison/)).toBeTruthy();
+      add("abs(dx) > 0.1");
+      fireEvent.click(screen.getByText("Next breakpoint"));
+      expect(screen.getByRole("status").textContent).toContain(
+        "Breakpoint hit · Step 2",
+      );
+      expect(screen.getByText("-0.125", { selector: "dd" })).toBeTruthy();
+      fireEvent.click(screen.getByText("Convergence"));
+      expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
+        "|f(x)| by iteration, step 2: 0.091796875",
+      );
+      fireEvent.click(screen.getByText("Examples"));
+      fireEvent.click(
+        screen.getByText("x^3 - 2*x + 2", { selector: "button" }),
+      );
+      await screen.findByText("Cycle detected");
+      expect(screen.getAllByRole("row")).toHaveLength(4);
+      fireEvent.click(screen.getByText("Examples"));
+      fireEvent.click(screen.getByText("x^2 + 1", { selector: "button" }));
+      await screen.findByText("Zero derivative");
+      expect(screen.getByLabelText("Play iterations")).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
+        "slope 0",
+      );
+      expect(screen.queryByText("Root estimate")).toBeNull();
+      fireEvent.click(screen.getByText("Reset"));
+      await screen.findByText("Converged");
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  },
+);
