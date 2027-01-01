@@ -3,12 +3,7 @@ import { format, type BrentStep, type DampedStep } from "./model";
 
 type Props<T> = { step: T; index: number; status: string; tolerance: number };
 
-export function BrentExplanation({
-  step,
-  index,
-  status,
-  tolerance,
-}: Props<BrentStep>) {
+export function BrentExplanation({ step, index, tolerance }: Props<BrentStep>) {
   const { kind, reason, x, fx, bound, a, b, fa } = step;
   const retained =
     fx === 0 ? [x, x] : Math.sign(fa) === Math.sign(fx) ? [x, b] : [a, x];
@@ -16,7 +11,7 @@ export function BrentExplanation({
     <section className="panel explanation" aria-label="Step explanation">
       <div>
         <h3>
-          Step {status === "Endpoint root" ? 0 : index + 1} · {kind}
+          Step {kind === "Endpoint" && index === 0 ? 0 : index + 1} · {kind}
         </h3>
         <p>
           {reason}{" "}
@@ -104,8 +99,10 @@ export function BrentGuide() {
       <h3>Reading the results</h3>
       <p>
         The remaining bracket width bounds the distance from the selected point
-        to a root, assuming continuity. Stop at width ≤ ε or an exact zero. A
-        sign change across a pole may give a misleading result.
+        to a root, assuming continuity. Stop at an exact zero, |f(x)| ≤ ε or
+        width ≤ ε. If both initial residuals already meet ε, use the width or an
+        exact zero. A small residual alone does not guarantee a small error in
+        x. A sign change across a pole may give a misleading result.
       </p>
     </>
   );

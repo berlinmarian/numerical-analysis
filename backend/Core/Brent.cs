@@ -36,62 +36,103 @@ public static class Brent
         if (Math.Sign(fa) == Math.Sign(fb))
             throw new ArgumentException("Choose endpoints with opposite signs on a continuous interval.");
 
-        // b is the better endpoint. The recorded bracket is always ordered left to right.
-        void PreferBest()
-        {
-            if (Math.Abs(fa) < Math.Abs(fb)) (a, b, fa, fb) = (b, a, fb, fa);
-        }
-        PreferBest();
+        // b is the best estimate, c brackets it, a is the preceding estimate.
+        if (Math.Abs(fa) < Math.Abs(fb)) (a, b, fa, fb) = (b, a, fb, fa);
         var initialScale = Math.Abs(fa);
+        // A uniformly tiny function gives no useful absolute residual test.
+        bool SmallResidual(double value) => initialScale > tolerance && Math.Abs(value) <= tolerance;
         var c = a;
         var fc = fa;
-        var d = c;
-        var bisected = true;
+        var d = b - a;
+        var e = d;
+        const double epsilon = 2.220446049250313e-16;
+
         for (var i = 0; i < limit; i++)
         {
-            var (lo, hi, flo, fhi) = a < b ? (a, b, fa, fb) : (b, a, fb, fa);
-            var midpoint = lo + (hi - lo) / 2;
-            if (midpoint == lo || midpoint == hi)
+            if (Math.Abs(fc) < Math.Abs(fb))
+                (a, b, c, fa, fb, fc) = (b, c, b, fb, fc, fb);
+            var (lo, hi, flo, fhi) = b < c ? (b, c, fb, fc) : (c, b, fc, fb);
+            var m = (c - b) / 2;
+            var midpoint = b + m;
+            var minimum = tolerance + 2 * epsilon * Math.Abs(b);
+            if (SmallResidual(fb) || hi - lo <= tolerance || midpoint == lo || midpoint == hi)
             {
-                steps.Add(new(lo, hi, flo, fhi, b, fb, hi - lo, "Endpoint",
-                    "No floating-point number lies strictly between the endpoints."));
-                return Stop(hi - lo <= tolerance ? "Converged" : "Precision limit");
+                var reason = SmallResidual(fb) ? "The endpoint residual meets the tolerance."
+                    : hi - lo <= tolerance ? "The bracket width meets the tolerance."
+                    : "No floating-point number lies strictly between the endpoints.";
+                steps.Add(new(lo, hi, flo, fhi, b, fb, hi - lo, "Endpoint", reason));
+                return Stop(SmallResidual(fb) || hi - lo <= tolerance ? "Converged" : "Precision limit");
             }
 
-            var quadratic = fa != fc && fb != fc;
-            // Evaluate the inverse interpolant at f = 0. A non-finite proposal fails the guard.
-            var x = quadratic
-                ? a * (fb / (fb - fa)) * (fc / (fc - fa))
-                + b * (fa / (fa - fb)) * (fc / (fc - fb))
-                + c * (fa / (fa - fc)) * (fb / (fb - fc))
-                : b - (fb / (fb - fa)) * (b - a);
-            var kind = quadratic ? "IQI" : "Secant";
-            var reason = quadratic
-                ? "Three distinct function values allow inverse quadratic interpolation."
-                : "Two distinct function values define a secant.";
-            var guard = b + 0.75 * (a - b);
-            var distance = bisected ? Math.Abs(b - c) : Math.Abs(c - d);
-            var outside = !double.IsFinite(x) || x <= Math.Min(guard, b) || x >= Math.Max(guard, b);
-            bisected = outside || Math.Abs(x - b) >= distance / 2 || distance < tolerance;
-            if (bisected)
+            var kind = "Bisection";
+            var explanation = Math.Abs(e) < minimum ? "The previous movement is too small."
+                : "The residual did not improve enough for interpolation.";
+            if (Math.Abs(e) >= minimum && Math.Abs(fa) > Math.Abs(fb))
             {
-                reason = outside ? $"{kind} left the safe part of the bracket."
-                    : distance < tolerance ? "The previous movement is below the tolerance."
-                    : $"{kind} did not reduce the step enough.";
-                kind = "Bisection";
-                x = midpoint;
+                var s = fb / fa;
+                var secant = a == c;
+                double p, q;
+                if (secant)
+                {
+                    p = 2 * m * s;
+                    q = 1 - s;
+                }
+                else
+                {
+                    var t = fa / fc;
+                    var r = fb / fc;
+                    p = s * (2 * m * t * (t - r) - (b - a) * (r - 1));
+                    q = (t - 1) * (r - 1) * (s - 1);
+                }
+                if (p > 0) q = -q;
+                p = Math.Abs(p);
+                var proposal = secant ? "Secant" : "IQI";
+                if (2 * p < Math.Min(3 * m * q - Math.Abs(minimum * q), Math.Abs(e * q)))
+                {
+                    kind = proposal;
+                    explanation = secant ? "Two values define a safe secant step."
+                        : "Three values allow safe inverse quadratic interpolation.";
+                    e = d;
+                    d = p / q;
+                }
+                else explanation = $"{proposal} failed the bracket or step-size check.";
             }
 
-            var fx = Evaluate(x);
-            (d, c, fc) = (c, b, fb);
-            if (Math.Sign(fa) == Math.Sign(fx)) (a, fa) = (x, fx);
-            else (b, fb) = (x, fx);
-            var bound = fx == 0 ? 0 : Math.Abs(b - a);
-            steps.Add(new(lo, hi, flo, fhi, x, fx, bound, kind, reason));
-            if (fx == 0) return Stop("Exact root");
-            PreferBest();
+            // A forced minimum step near the opposite endpoint can repeat forever.
+            // Halve the bracket instead when there is less than one such step per half.
+            if (kind != "Bisection" && Math.Abs(d) <= minimum)
+            {
+                if (Math.Abs(m) <= minimum)
+                {
+                    kind = "Bisection";
+                    explanation = "A minimum step could repeat the previous endpoint.";
+                }
+                else
+                {
+                    explanation = $"{kind} proposed a step below the minimum. Move toward the opposite endpoint.";
+                    kind = "Minimum step";
+                    d = Math.CopySign(minimum, m);
+                }
+            }
+            if (kind == "Bisection") d = e = m;
+            a = b;
+            fa = fb;
+            b += d;
+            fb = Evaluate(b);
+            if (Math.Sign(fb) == Math.Sign(fc))
+            {
+                c = a;
+                fc = fa;
+                d = e = b - a;
+            }
+            var bound = fb == 0 ? 0 : Math.Abs(c - b);
+            if (fb != 0 && SmallResidual(fb)) explanation += " The residual meets the tolerance.";
+            steps.Add(new(lo, hi, flo, fhi, b, fb, bound, kind, explanation));
+            if (fb == 0) return Stop("Exact root");
+            if (SmallResidual(fb)) return Stop("Converged");
             if (bound <= tolerance)
-                return Stop(Math.Abs(fb) / initialScale > 16 ? "Check continuity" : "Converged");
+                return Stop(Math.Min(Math.Abs(fb), Math.Abs(fc)) / initialScale > 16
+                    ? "Check continuity" : "Converged");
         }
         return Stop("Iteration limit");
     }

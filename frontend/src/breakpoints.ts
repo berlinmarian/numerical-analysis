@@ -1,4 +1,4 @@
-import type { Calculation } from "./model";
+import { startsAtEndpoint, type Calculation } from "./model";
 
 export type Breakpoint = { condition: string; enabled: boolean };
 
@@ -42,7 +42,7 @@ export function variables(
   }
   const { a, b, x, fa, fb, fx, bound } = current;
   return {
-    step: trace.status === "Endpoint root" ? 0 : index + 1,
+    step: startsAtEndpoint(trace) ? 0 : index + 1,
     a,
     b,
     x,

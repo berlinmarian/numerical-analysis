@@ -68,7 +68,7 @@ export type SecantStep = {
   next: number | null;
 };
 export type BrentStep = Step & {
-  kind: "Endpoint" | "Bisection" | "Secant" | "IQI";
+  kind: "Endpoint" | "Minimum step" | "Bisection" | "Secant" | "IQI";
   reason: string;
 };
 export type DampedStep = NewtonStep & {
@@ -171,13 +171,16 @@ export function calculate(input: ExperimentInput, signal?: AbortSignal) {
   return post<Calculation>(input.method, input.parameters, signal);
 }
 
-export function iterations(trace: Calculation) {
+export function startsAtEndpoint(trace: Calculation) {
   const first = trace.steps[0];
-  if (
+  return (
     trace.status === "Endpoint root" ||
     ("kind" in first && first.kind === "Endpoint")
-  )
-    return 0;
+  );
+}
+
+export function iterations(trace: Calculation) {
+  if (startsAtEndpoint(trace)) return 0;
   return trace.steps.length - ("next" in trace.steps[0] ? 1 : 0);
 }
 

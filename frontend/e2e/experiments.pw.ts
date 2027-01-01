@@ -366,6 +366,9 @@ test("animates the drawer and playback and honors reduced motion", async ({
   });
   await button("Open methods").click();
   const drawer = page.getByRole("dialog", { name: "Methods" });
+  await expect(
+    drawer.getByRole("region", { name: /Single Equations/ }).getByRole("link"),
+  ).toHaveCount(5);
   await expect(drawer).toHaveAttribute("data-slide", "yes");
   await expect(drawer.getByRole("link")).toHaveText([
     "Bisection Method",

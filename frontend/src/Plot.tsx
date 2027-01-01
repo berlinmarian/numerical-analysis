@@ -14,7 +14,13 @@ import {
   Pause,
 } from "lucide-react";
 import { Convergence } from "./Convergence";
-import { format, post, measure, type Calculation } from "./model";
+import {
+  startsAtEndpoint,
+  format,
+  post,
+  measure,
+  type Calculation,
+} from "./model";
 
 // Index by the trace, so replaying or jumping to a step always restores its color.
 const intervalColors = [
@@ -262,7 +268,7 @@ export function Plot({
           start + `Q${control} ${(Y(step.fa) + Y(step.fb)) / 2} ` + end;
     }
   }
-  const endpoint = trace.status === "Endpoint root";
+  const endpoint = startsAtEndpoint(trace);
   return (
     <section className="panel plot">
       <div className="bar plot-bar">

@@ -1,4 +1,4 @@
-import type { Calculation, SolverStep } from "./model";
+import { startsAtEndpoint, type Calculation, type SolverStep } from "./model";
 
 function values(step: SolverStep, previous?: SolverStep) {
   const { x, fx } = step;
@@ -56,7 +56,7 @@ function headings(first: SolverStep, metric: string, endpoint: boolean) {
 }
 
 export function historyData(trace: Calculation, metric: string) {
-  const endpoint = trace.status === "Endpoint root";
+  const endpoint = startsAtEndpoint(trace);
   const { columns, header } = headings(trace.steps[0], metric, endpoint);
   const rows = trace.steps.map((s, i) => values(s, trace.steps[i - 1]));
   const csv = [

@@ -1,5 +1,5 @@
 import { logScale, LogGrid } from "./LogGrid";
-import { measure, type Calculation } from "./model";
+import { startsAtEndpoint, measure, type Calculation } from "./model";
 
 type Props = {
   trace: Calculation;
@@ -29,7 +29,7 @@ export function Convergence({
           ? "Bracket width"
           : "Interval radius"
         : "Error bound";
-  const first = status === "Endpoint root" ? 0 : 1;
+  const first = startsAtEndpoint(trace) ? 0 : 1;
   const values = steps.map(measure);
   const scale = logScale(width, height, count, values, tolerance);
   const { left, right, x, y, top, bottom } = scale;

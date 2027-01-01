@@ -1,4 +1,9 @@
-import type { Calculation, Fields, Method } from "./model";
+import {
+  startsAtEndpoint,
+  type Calculation,
+  type Fields,
+  type Method,
+} from "./model";
 
 export type Branch = {
   method: Method;
@@ -51,5 +56,5 @@ export function seedBranch(
 }
 
 export function stepNumber(trace: Calculation, index: number) {
-  return trace.status === "Endpoint root" ? 0 : index + 1;
+  return startsAtEndpoint(trace) ? 0 : index + 1;
 }

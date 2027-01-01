@@ -14,7 +14,8 @@ Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped N
 
 Open [Brent’s Method](http://127.0.0.1:5173/methods/brent). Choose a continuous function and a sign-changing bracket. This root finder uses Brent–Dekker interpolation with a Bisection fallback. For `x^3 - x - 2` on [1, 2], the first step uses a secant. Step 2 uses inverse quadratic interpolation (IQI). The dashed construction shows the interpolation and the solid marker shows the evaluated point.
 
-- **Iteration history** gives the bracket before each step. The explanation shows why that step was chosen and which interval remains. The retained width bounds the error in x under the continuity assumption. Stop when that width is at most ε or the solver evaluates an exact zero.
+- **Iteration history** gives the bracket before each step. The explanation shows why that step was chosen and which interval remains. The retained width bounds the error in x under the continuity assumption. The solver stops at an exact zero, |f(x)| ≤ ε or width ≤ ε. If both initial residuals already meet ε, only an exact zero or the width criterion is used to avoid early termination on uniformly small functions.
+- **Reference experiment** — For `cos(x) - x` on [0, 1] at ε = 1e-8, the initial estimate 1 and four updates give x ≈ 0.7390851295647751 with residual ≈ 6.11e-9. The thesis counts five states. The app counts four updates. Brent’s interpolation test uses the previous step lengths and a precision-adjusted minimum step. It bisects when enforcing that minimum could repeat an endpoint.
 - Try `x^10 - 1` on [0, 2] with the breakpoint `bisected == 1` to see why a proposal was rejected. Try `iqi == 1` to inspect a three-point interpolation.
 - A regular branch starts from the displayed interval. **Prepare retry** after an iteration limit starts from the retained interval with fresh interpolation history.
 

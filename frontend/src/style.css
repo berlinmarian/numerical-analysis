@@ -551,6 +551,19 @@ h3 {
   border: 0;
   border-radius: 0;
 }
+.drawer h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  padding: 16px 20px 9px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.drawer h3 span {
+  font: 12px var(--mono);
+  color: var(--sub);
+}
 .drawer a {
   width: 100%;
   justify-content: space-between;

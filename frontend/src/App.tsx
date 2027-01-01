@@ -32,6 +32,7 @@ import {
   experimentInput,
   type ExperimentInput,
   methods,
+  startsAtEndpoint,
   iterations,
   isSuccess,
   type Fields,
@@ -66,7 +67,7 @@ function Results({
   const debug = playback.open && trace.steps.length > 1;
   const { steps, status } = trace;
   const last = steps[steps.length - 1],
-    endpoint = status === "Endpoint root";
+    endpoint = startsAtEndpoint(trace);
   const openMethod = "next" in last;
   const brent = method === "brent";
   const warning = !isSuccess(status);
@@ -541,22 +542,27 @@ export function App() {
               <X />
             </button>
           </div>
-          {Object.entries(methods).map(([slug, name]) => (
-            <a
-              key={slug}
-              aria-current={slug === method ? "page" : undefined}
-              href={"/methods/" + slug}
-              onClick={(e) => {
-                if (slug !== method) return;
-                e.preventDefault();
-                history.replaceState(null, "", "/methods/" + slug);
-                menu.current?.close();
-              }}
-            >
-              {name}
-              {slug === method && <Check />}
-            </a>
-          ))}
+          <section aria-labelledby="single-equations">
+            <h3 id="single-equations">
+              Single Equations <span>f(x) = 0</span>
+            </h3>
+            {Object.entries(methods).map(([slug, name]) => (
+              <a
+                key={slug}
+                aria-current={slug === method ? "page" : undefined}
+                href={"/methods/" + slug}
+                onClick={(e) => {
+                  if (slug !== method) return;
+                  e.preventDefault();
+                  history.replaceState(null, "", "/methods/" + slug);
+                  menu.current?.close();
+                }}
+              >
+                {name}
+                {slug === method && <Check />}
+              </a>
+            ))}
+          </section>
         </div>
       </dialog>
       <dialog ref={guide} aria-label="Method guide">
