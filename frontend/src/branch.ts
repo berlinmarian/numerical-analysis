@@ -58,3 +58,15 @@ export function seedBranch(
 export function stepNumber(trace: Calculation, index: number) {
   return startsAtEndpoint(trace) ? 0 : index + 1;
 }
+
+// Branch comparisons preserve the same zero equation, including the sign of its residual.
+export function branchExpression(
+  source: Method,
+  target: Method,
+  expression: string,
+) {
+  if (source === target) return expression;
+  if (source === "fixed-point") return "(" + expression + ")-x";
+  if (target === "fixed-point") return "x+(" + expression + ")";
+  return expression;
+}

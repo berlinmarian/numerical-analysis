@@ -29,7 +29,7 @@ if (File.Exists(index))
 {
     app.UseStaticFiles();
     app.MapGet("/", () => Results.File(index, "text/html"));
-    foreach (var slug in new[] { "bisection", "brent", "damped-newton", "newton-raphson", "secant", "newton-system", "broyden" })
+    foreach (var slug in new[] { "bisection", "brent", "damped-newton", "fixed-point", "newton-raphson", "regula-falsi", "secant", "newton-system", "broyden" })
         app.MapGet("/methods/" + slug, () => Results.File(index, "text/html"));
 }
 app.UseRouting();
@@ -53,6 +53,8 @@ api.MapPost("/bisection", (Experiment input) =>
     Solve(() => Bisection.Run(input, Expression.Parse(input.Function))));
 api.MapPost("/brent", (Experiment input) => Solve(() => Brent.Run(input)));
 api.MapPost("/damped-newton", (DampedExperiment input) => Solve(() => DampedNewton.Run(input)));
+api.MapPost("/fixed-point", (NewtonExperiment input) => Solve(() => FixedPoint.Run(input)));
+api.MapPost("/regula-falsi", (Experiment input) => Solve(() => RegulaFalsi.Run(input)));
 api.MapPost("/newton-raphson", (NewtonExperiment input) => Solve(() => NewtonRaphson.Run(input)));
 api.MapPost("/secant", (SecantExperiment input) => Solve(() => Secant.Run(input)));
 

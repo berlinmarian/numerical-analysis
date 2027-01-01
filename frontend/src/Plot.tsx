@@ -87,7 +87,8 @@ export function Plot({
   const first = steps[0],
     step = steps[index];
   const newton = "dfx" in step;
-  const brent = "kind" in step;
+  const interpolating = "kind" in step;
+  const fixed = "gx" in step;
   const damped = "alpha" in step;
   const secant = "previousX" in step;
   const slope = newton
@@ -95,11 +96,13 @@ export function Plot({
     : secant && step.previousX !== null && step.previousFx !== null
       ? (step.fx - step.previousFx) / (step.x - step.previousX)
       : null;
-  const followLabel = secant
-    ? "Follow secant"
-    : newton
-      ? "Follow tangent"
-      : "Follow interval";
+  const followLabel = fixed
+    ? "Follow point"
+    : secant
+      ? "Follow secant"
+      : newton
+        ? "Follow tangent"
+        : "Follow interval";
   const [zoom, setZoom] = useState(0);
   const [track, setTrack] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
@@ -132,14 +135,14 @@ export function Plot({
     const span = first.b - first.a;
     const base = Math.abs(first.x) <= span * 1.6 ? 0 : first.x;
     center =
-      brent && track
+      interpolating && track
         ? (step.a + step.b) / 2
         : focus
           ? step.x
-          : brent
+          : interpolating
             ? (first.a + first.b) / 2
             : base;
-    scale = track ? step.b - step.a : brent ? span : 3 * span;
+    scale = track ? step.b - step.a : interpolating ? span : 3 * span;
   } else {
     const points = steps.map((s) => s.x);
     if ("previousX" in first && first.previousX !== null)
@@ -198,18 +201,25 @@ export function Plot({
     .flatMap((v) => (v === null ? [] : [Math.abs(v)]))
     .sort((a, b) => a - b);
   const peak = magnitudes[Math.floor(magnitudes.length * 0.78)] || 1;
-  const extent = Math.min(
-    1e300,
-    Math.max(
-      1e-300,
-      peak * 1.47,
-      Math.abs(focus || "next" in step ? step.fx : first.fx) * 1.25,
-      brent ? Math.max(Math.abs(step.fa), Math.abs(step.fb)) * 1.3 : 0,
-      secant ? Math.abs(step.previousFx ?? 0) * 1.25 : 0,
-    ),
-  );
+  const extent = fixed
+    ? radius
+    : Math.min(
+        1e300,
+        Math.max(
+          1e-300,
+          peak * 1.47,
+          Math.abs(focus || "next" in step ? step.fx : first.fx) * 1.25,
+          interpolating
+            ? Math.max(Math.abs(step.fa), Math.abs(step.fb)) * 1.3
+            : 0,
+          secant ? Math.abs(step.previousFx ?? 0) * 1.25 : 0,
+        ),
+      );
   const X = (x: number) => w * ((x - min) / (max - min));
-  const Y = (y: number) => h * Math.max(-2, Math.min(3, 0.5 - y / extent / 2));
+  const Y = (y: number) =>
+    h *
+    Math.max(-2, Math.min(3, 0.5 - (y - (fixed ? center : 0)) / extent / 2));
+  const axisX = Math.max(0, Math.min(h, Y(0)));
   const axisY = Math.max(0, Math.min(w, X(0)));
   const underLegend = axisY < (secant || damped ? 310 : 215);
   let path = "",
@@ -233,12 +243,18 @@ export function Plot({
   const xTicks = ticks(min - offset, max - offset, w / (precise ? 125 : 65));
   const label = (v: number) =>
     offset ? format(v, 4) : precise ? String(v) : format(v, 6);
-  const yTicks = ticks(-extent, extent, h / 39);
+  const yTicks = fixed
+    ? ticks(min - offset, max - offset, h / 39).map((v) => v + offset)
+    : ticks(-extent, extent, h / 39);
   const x = X(step.x),
-    y = Y(step.fx);
+    y = Y(fixed ? step.gx : step.fx);
   const single = steps.length === 1;
   const past = showPrevious
-    ? steps.slice(0, index).map((point, i) => ({ x: point.x, fx: point.fx, i }))
+    ? steps.slice(0, index).map((point, i) => ({
+        x: point.x,
+        fx: "gx" in point ? point.gx : point.fx,
+        i,
+      }))
     : [];
   if (
     secant &&
@@ -255,10 +271,15 @@ export function Plot({
   // IQI is quadratic in y. Its two endpoints and known x-intercept determine
   // the control point of a quadratic Bézier with a linear y coordinate.
   let interpolant: string | undefined;
-  if (brent && (step.kind === "IQI" || step.kind === "Secant")) {
+  if (
+    interpolating &&
+    (step.kind === "IQI" ||
+      step.kind === "Secant" ||
+      ("retained" in step && !startsAtEndpoint(trace)))
+  ) {
     const start = `M${X(step.a)} ${Y(step.fa)}`;
     const end = `${X(step.b)} ${Y(step.fb)}`;
-    if (step.kind === "Secant") interpolant = start + "L" + end;
+    if (step.kind !== "IQI") interpolant = start + "L" + end;
     else {
       const t = step.fa / (step.fa - step.fb);
       const control =
@@ -278,7 +299,7 @@ export function Plot({
             onClick={() => setConvergence(false)}
           >
             <ChartSpline />
-            Function plot
+            {fixed ? "Cobweb plot" : "Function plot"}
           </button>
           <button
             aria-pressed={convergence}
@@ -349,32 +370,36 @@ export function Plot({
               height="100%"
               role="img"
               aria-label={
-                brent
-                  ? fn + ", " + step.kind + " at x = " + step.x
-                  : damped
-                    ? fn +
-                      ", damped Newton at x = " +
-                      step.x +
-                      (step.alpha !== null
-                        ? ", alpha " + step.alpha + ", next x = " + step.next
-                        : "")
-                    : secant
+                fixed
+                  ? "Cobweb plot of g(x) = " + fn + ", x = " + step.x
+                  : interpolating
+                    ? fn + ", " + step.kind + " at x = " + step.x
+                    : damped
                       ? fn +
-                        (step.previousX === null
-                          ? " at x = " + step.x
-                          : ", secant through x = " +
-                            step.previousX +
-                            " and x = " +
-                            step.x) +
-                        (step.next !== null ? ", next x = " + step.next : "")
-                      : newton
+                        ", damped Newton at x = " +
+                        step.x +
+                        (step.alpha !== null
+                          ? ", alpha " + step.alpha + ", next x = " + step.next
+                          : "")
+                      : secant
                         ? fn +
-                          " at x = " +
-                          step.x +
-                          ", slope " +
-                          (step.dfx ?? "undefined") +
+                          (step.previousX === null
+                            ? " at x = " + step.x
+                            : ", secant through x = " +
+                              step.previousX +
+                              " and x = " +
+                              step.x) +
                           (step.next !== null ? ", next x = " + step.next : "")
-                        : fn + " on [" + step.a + ", " + step.b + "]"
+                        : newton
+                          ? fn +
+                            " at x = " +
+                            step.x +
+                            ", slope " +
+                            (step.dfx ?? "undefined") +
+                            (step.next !== null
+                              ? ", next x = " + step.next
+                              : "")
+                          : fn + " on [" + step.a + ", " + step.b + "]"
               }
               onPointerMove={(e) =>
                 setHover(
@@ -413,14 +438,14 @@ export function Plot({
                   opacity=".17"
                 />
               )}
-              <path stroke="#637989" d={`M0 ${h / 2}H${w} M${axisY} 0V${h}`} />
+              <path stroke="#637989" d={`M0 ${axisX}H${w} M${axisY} 0V${h}`} />
               {xTicks.map(
                 (v, i) =>
-                  X(v + offset) > (precise ? 60 : 15) &&
-                  X(v + offset) < w - (precise ? 60 : 20) && (
+                  X(v + offset) > (precise ? 60 : fixed ? 48 : 15) &&
+                  X(v + offset) < w - (precise ? 60 : fixed ? 36 : 20) && (
                     <text
                       x={X(v + offset) - (v === 0 ? 10 : 0)}
-                      y={h / 2 + 17}
+                      y={Math.min(h - 5, Math.max(18, axisX + 17))}
                       textAnchor="middle"
                       key={i}
                     >
@@ -432,23 +457,23 @@ export function Plot({
                 (v, i) =>
                   v !== 0 &&
                   Y(v) > (underLegend ? 45 : 13) &&
-                  Y(v) < h - 5 && (
+                  Y(v) < h - (fixed ? 18 : 5) && (
                     <text
                       textAnchor={axisY < 55 ? "start" : "end"}
                       x={axisY + (axisY < 55 ? 8 : -8)}
                       y={Y(v) + 4}
                       key={i}
                     >
-                      {format(v, 4)}
+                      {format(fixed ? v - offset : v, 4)}
                     </text>
                   ),
               )}
-              <text x={w - 14} y={h / 2 - 8} className="axis">
+              <text x={w - 14} y={Math.max(15, axisX - 8)} className="axis">
                 {offset ? "Δx" : "x"}
               </text>
               {axisY < w - 24 && !underLegend && (
                 <text x={axisY + 8} y={16} className="axis">
-                  y
+                  {fixed && offset ? "Δy" : "y"}
                 </text>
               )}
               {"a" in step &&
@@ -470,7 +495,7 @@ export function Plot({
                         className="bound"
                         style={{ fill: color }}
                         x={i ? -11 : 11}
-                        y={brent ? h - 12 : 19}
+                        y={interpolating ? h - 12 : 19}
                       >
                         {i ? "b" : "a"}
                       </text>
@@ -484,6 +509,44 @@ export function Plot({
                 strokeLinejoin="round"
                 d={path}
               />
+              {fixed && (
+                <g className="cobweb" fill="none">
+                  <path
+                    d={`M0 ${h}L${w} 0`}
+                    stroke="#344e60"
+                    strokeWidth="1.6"
+                    strokeDasharray="6 4"
+                  />
+                  {steps.slice(0, index + 1).map((s, i) => {
+                    if (!("gx" in s)) return null;
+                    const end = Math.max(-w, Math.min(2 * w, X(s.gx)));
+                    const start = X(s.x);
+                    if ((start < 0 && end < 0) || (start > w && end > w))
+                      return null;
+                    return (
+                      <path
+                        key={i}
+                        d={`M${Math.max(-w, Math.min(2 * w, start))} ${Y(s.x)}V${Y(s.gx)}H${end}`}
+                        stroke={i === index ? "#ae4a08" : "#436984"}
+                        strokeWidth={i === index ? 2.6 : 1.4}
+                        opacity={i === index ? 1 : 0.55}
+                      />
+                    );
+                  })}
+                  {step.next !== null && (
+                    <circle
+                      cx={X(step.next)}
+                      cy={Y(step.next)}
+                      r={4.5}
+                      stroke="#ae4a08"
+                      strokeWidth={2}
+                      fill="white"
+                    >
+                      <title>Next x = {step.next}</title>
+                    </circle>
+                  )}
+                </g>
+              )}
               {interpolant && (
                 <g
                   className="construction"
@@ -562,12 +625,14 @@ export function Plot({
                   )}
                 </g>
               )}
-              <path
-                className="projection"
-                stroke="#121d25"
-                strokeDasharray="3 3"
-                d={`M${x} ${h / 2}V${y}`}
-              />
+              {!fixed && (
+                <path
+                  className="projection"
+                  stroke="#121d25"
+                  strokeDasharray="3 3"
+                  d={`M${x} ${h / 2}V${y}`}
+                />
+              )}
               {hover != null && hovered != null && (
                 <g>
                   <path
@@ -589,7 +654,7 @@ export function Plot({
                 if (
                   previous.x < min ||
                   previous.x > max ||
-                  Math.abs(previous.fx) > extent
+                  Math.abs(previous.fx - (fixed ? center : 0)) > extent
                 )
                   return null;
                 return (
@@ -634,13 +699,20 @@ export function Plot({
                 {precise
                   ? String(min + (hover / 1000) * (max - min))
                   : label(min + (hover / 1000) * (max - min))}
-                　f(x) {format(hovered, 6)}
+                　{fixed ? "g(x)" : "f(x)"} {format(hovered, 6)}
               </span>
             ) : offset ? (
-              <span className="tip">Δx from {offset}</span>
+              <span className="tip">
+                {fixed ? "Δx, Δy" : "Δx"} from {offset}
+              </span>
             ) : (
               <div className="legend">
-                <span>f(x)</span>
+                <span>{fixed ? "g(x)" : "f(x)"}</span>
+                {fixed && (
+                  <span className="interval-key">
+                    <i className="tangent-key" aria-hidden="true" />y = x
+                  </span>
+                )}
                 {"next" in step ? (
                   slope !== null && (
                     <span className="interval-key">
@@ -655,7 +727,7 @@ export function Plot({
                 ) : (
                   <span className="interval-key">
                     <i aria-hidden="true" style={{ color }} />
-                    {brent ? step.kind : "Interval"}
+                    {interpolating ? step.kind : "Interval"}
                   </span>
                 )}
                 {damped && step.alpha !== null && (
@@ -675,7 +747,7 @@ export function Plot({
                   </span>
                 )}
                 <span>
-                  {"next" in step || brent
+                  {"next" in step || interpolating
                     ? "Current x"
                     : endpoint
                       ? "Root"

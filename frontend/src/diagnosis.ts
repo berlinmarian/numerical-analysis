@@ -20,12 +20,24 @@ export function diagnose(
   const residual = Math.abs(fx);
   if ("a" in last) {
     const { a, b, bound } = last;
+    if ("retained" in last && status === "Precision limit")
+      return {
+        evidence:
+          "The secant intersection rounds to an existing endpoint. No smaller bracket was obtained.",
+        advice: "Try a tighter sign-changing bracket or switch to Bisection.",
+        changes: { a: "", b: "" },
+      };
     if ("kind" in last && status === "Iteration limit") {
       const left = Math.sign(last.fa) === Math.sign(fx);
       return {
-        evidence: `The retained bracket width ${bound} exceeds ε = ${tolerance}.`,
+        evidence:
+          "retained" in last
+            ? `The same endpoint stayed fixed for ${last.retained} consecutive steps. |f(x)| = ${residual} and the remaining width is ${bound}.`
+            : `The retained bracket width ${bound} exceeds ε = ${tolerance}.`,
         advice:
-          "Restart from the retained bracket. Interpolation history starts fresh.",
+          "retained" in last
+            ? "Try Bisection or Brent on the retained interval if one endpoint stays fixed."
+            : "Restart from the retained bracket. Interpolation history starts fresh.",
         changes: {
           a: String(left ? x : a),
           b: String(left ? b : x),
@@ -129,6 +141,37 @@ export function diagnose(
         "Choose another starting value near a root and check the domain and slope.",
       changes: { x0: "" },
     };
+  if ("gx" in last) {
+    if (status === "Cycle detected") {
+      const cycleStart = steps.findIndex((s) => s.x === x);
+      return {
+        cycleStart,
+        evidence: `x = ${x} repeats step ${cycleStart + 1}. The cycle has period ${steps.length - 1 - cycleStart}.`,
+        advice:
+          "Choose another start or solve g(x) − x = 0 with a different method.",
+        changes: { x0: "" },
+      };
+    }
+    if (status === "Domain error" || status === "Range limit")
+      return {
+        evidence: `The proposed x = ${last.gx} ${status === "Domain error" ? "is outside the finite domain of g." : "is outside ±10¹²."}`,
+        advice: "Try a starting value whose iterates remain in the domain.",
+        changes: { x0: "" },
+      };
+    if (status === "Iteration limit") {
+      const improving = previous && residual < Math.abs(previous.fx);
+      return {
+        evidence: `|g(x) − x| = ${residual} exceeds ε = ${tolerance}.`,
+        advice: improving
+          ? "Continue from the last point and inspect the residual."
+          : "Try another start or reformulate g(x).",
+        changes: improving
+          ? { limit: String(Math.min(500, Math.max(10, +fields.limit * 2))) }
+          : { x0: "" },
+      };
+    }
+    return;
+  }
   const { dfx } = last;
   switch (status) {
     case "Cycle detected": {

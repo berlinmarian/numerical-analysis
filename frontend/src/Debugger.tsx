@@ -100,6 +100,10 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
             ]
           : [
               "step == 4",
+              ...("gx" in frames[0]
+                ? ["abs(dgx) >= 1", "abs(fx) <= tolerance"]
+                : []),
+              ...("held" in frames[0] ? ["held >= 5"] : []),
               ...("bisected" in frames[0] ? ["bisected == 1", "iqi == 1"] : []),
               ...("alpha" in frames[0] ? ["alpha < 1", "backtracks > 0"] : []),
               newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
@@ -125,6 +129,9 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
         <code>prev.</code> for the previous step.{" "}
         {system &&
           "Step 0 is the start. dx, dy and norm describe the incoming step. det and m11 through m22 refer to the displayed matrix."}
+        {"gx" in frames[0] && "Here fx = g(x) − x and dgx is the slope of g."}
+        {"held" in frames[0] &&
+          "Held counts consecutive steps keeping the same endpoint."}
         {secant &&
           "Use xprev and fprev for the first point of this pair. dx is x − xprev."}
         {newton &&

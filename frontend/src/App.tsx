@@ -70,13 +70,16 @@ function Results({
   const brent = method === "brent";
   const warning = !isSuccess(status);
   const uncertain = status === "Check continuity";
-  const metric = openMethod
-    ? "|f(x)|"
-    : uncertain
-      ? brent
-        ? "Bracket width"
-        : "Interval radius"
-      : "Error bound";
+  const metric =
+    "gx" in last
+      ? "|g(x) − x|"
+      : "retained" in last || openMethod
+        ? "|f(x)|"
+        : uncertain
+          ? brent
+            ? "Bracket width"
+            : "Interval radius"
+          : "Error bound";
   // Keep the displayed estimate inside the reported bracket, even after zooming to very small tolerances.
   const rounded = format(last.x, 10);
   const estimate =
@@ -87,7 +90,11 @@ function Results({
   const finalMetric = measure(last);
   const lastChange =
     steps.length > 1 ? Math.abs(last.x - steps[steps.length - 2].x) : null;
-  const summaryValue = openMethod ? lastChange : last.fx;
+  const summaryValue = openMethod
+    ? lastChange
+    : "retained" in last
+      ? last.bound
+      : last.fx;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = scroller.current!;
@@ -113,15 +120,21 @@ function Results({
           </strong>
         </div>
         <div>
-          {(openMethod || brent) && warning
+          {(openMethod || brent || "retained" in last) && warning
             ? "Last x"
             : warning
               ? "Last midpoint"
-              : "Root estimate"}
+              : "gx" in last
+                ? "Fixed point"
+                : "Root estimate"}
           <strong title={String(last.x)}>{estimate}</strong>
         </div>
         <div>
-          {openMethod ? "Last |Δx|" : "f(x) at estimate"}
+          {openMethod
+            ? "Last |Δx|"
+            : "retained" in last
+              ? "Bracket width"
+              : "f(x) at estimate"}
           <strong title={summaryValue?.toString()}>
             {summaryValue === null ? "—" : format(summaryValue)}
           </strong>
@@ -236,6 +249,8 @@ function SingleEquation({ path }: { path: string }) {
     (Object.keys(methods) as Method[]).find(
       (slug) => path === "/methods/" + slug,
     ) ?? "bisection";
+  const fixed = method === "fixed-point";
+  const regula = method === "regula-falsi";
   const damped = method === "damped-newton";
   const brent = method === "brent";
   const newton = method === "newton-raphson";
@@ -405,7 +420,9 @@ function SingleEquation({ path }: { path: string }) {
             </div>
             <div className="inputs">
               <div className="function">
-                <label htmlFor="fn">Function f(x)</label>
+                <label htmlFor="fn">
+                  {fixed ? "Iteration function g(x)" : "Function f(x)"}
+                </label>
                 <button
                   aria-label="Function syntax"
                   title="Function syntax"
@@ -424,7 +441,11 @@ function SingleEquation({ path }: { path: string }) {
                   maxLength={160}
                   onChange={(e) => edit("function", e.target.value)}
                 />
-                <Preview key={fields.function} expression={fields.function} />
+                <Preview
+                  symbol={fixed ? "g" : "f"}
+                  key={fields.function}
+                  expression={fields.function}
+                />
               </div>
               <Parameters method={method} fields={fields} edit={edit} />
               <div className="actions">
@@ -527,7 +548,44 @@ function SingleEquation({ path }: { path: string }) {
           </p>
           <code>sin, cos, tan, sqrt, abs, exp, ln, log</code>
           <p>Both ln and log are natural logarithms.</p>
-          {brent ? (
+          {fixed ? (
+            <>
+              <h3>Iterate a map</h3>
+              <p>
+                Enter g(x) for x = g(x). Start at x₀ and set each new x to g(x).
+                Follow the vertical line to the curve and the horizontal line to
+                y = x. Use Follow point to inspect smaller steps.
+              </p>
+              <p>
+                Stop when |g(x) − x| ≤ ε. Near a fixed point, |g′| below 1
+                suggests attraction, above 1 repulsion. A slope of magnitude 1
+                is inconclusive. The derivative is diagnostic only.
+              </p>
+              <p>
+                Try (x + 2/x)/2 and 2/x from 2. Both maps fix √2, but the second
+                repeats 2 and 1.
+              </p>
+            </>
+          ) : regula ? (
+            <>
+              <h3>False position</h3>
+              <p>
+                Choose opposite signs on a continuous interval. Intersect the
+                secant through the endpoints with the x-axis. Replace the
+                endpoint whose sign matches f(x).
+              </p>
+              <p>
+                The classical method keeps the true endpoint values. Try x^10 -
+                1 on [0, 2] to see one endpoint stay in place as progress slows.
+              </p>
+              <p>
+                Stop at an exact root, a retained width ≤ ε or |f(x)| ≤ ε. When
+                both starting residuals already meet ε, use only width or an
+                exact root. A small residual alone does not bound the error in
+                x.
+              </p>
+            </>
+          ) : brent ? (
             <BrentGuide />
           ) : damped ? (
             <DampedGuide />
@@ -598,7 +656,11 @@ function SingleEquation({ path }: { path: string }) {
             the current step. Next breakpoint skips directly to the next stop.
           </p>
           <p>
-            {brent ? (
+            {fixed ? (
+              "Use step, x, gx, dgx, fx, next or tolerance. Here fx = g(x) − x."
+            ) : regula ? (
+              "Use step, a, b, x, fa, fb, fx, width, bound, held or tolerance. Try held >= 5 to find a stationary endpoint."
+            ) : brent ? (
               <>
                 Use step, a, b, x, fa, fb, fx, width, bound, bisected, iqi or
                 tolerance. Try bisected == 1 to inspect fallback steps.

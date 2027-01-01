@@ -18,7 +18,7 @@ export function Parameters({
       ? ["x0", "damping", "tolerance", "limit"]
       : method === "secant"
         ? ["x0", "x1", "tolerance", "limit"]
-        : method === "newton-raphson"
+        : method === "newton-raphson" || method === "fixed-point"
           ? ["x0", "tolerance", "limit"]
           : ["a", "b", "tolerance", "limit"];
   const wideBounds = Math.max(fields.a.length, fields.b.length) > 12;

@@ -2,6 +2,9 @@ import { startsAtEndpoint, type Calculation, type SolverStep } from "./model";
 
 function values(step: SolverStep, previous?: SolverStep) {
   const { x, fx } = step;
+  if ("gx" in step) return [x, step.gx, step.dgx, fx, Math.abs(fx)];
+  if ("retained" in step)
+    return [step.a, step.b, x, fx, step.bound, step.retained];
   if ("kind" in step) return [step.kind, step.a, step.b, x, fx, step.bound];
   if ("alpha" in step)
     return [x, fx, step.dfx, step.full, step.alpha, step.backtracks, step.next];
@@ -13,6 +16,23 @@ function values(step: SolverStep, previous?: SolverStep) {
 }
 
 function headings(first: SolverStep, metric: string, endpoint: boolean) {
+  if ("gx" in first)
+    return {
+      columns: ["x", "g(x)", "g′(x)", "g(x) − x", metric],
+      header: "step,x,g(x),g_prime,residual,abs_residual",
+    };
+  if ("retained" in first)
+    return {
+      columns: [
+        "Lower (a)",
+        "Upper (b)",
+        "x",
+        "f(x)",
+        "Width left",
+        "Held steps",
+      ],
+      header: "step,a,b,x,f(x),bracket_width,held_steps",
+    };
   if ("kind" in first)
     return {
       columns: ["Step type", "Lower (a)", "Upper (b)", "x", "f(x)", metric],

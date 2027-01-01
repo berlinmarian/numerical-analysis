@@ -1,6 +1,6 @@
 # Numerical Analysis
 
-Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped Newton Method**, **Newton-Raphson Method** and **Secant Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
+Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped Newton Method**, **Fixed-Point Iteration**, **Newton-Raphson Method**, **Regula Falsi** and **Secant Method**. Open the methods menu at the top left. Each time you open it, both groups start collapsed. Click a category heading to expand or collapse its methods independently. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
 ## Nonlinear Systems
 
@@ -46,6 +46,20 @@ Open [Damped Newton Method](http://127.0.0.1:5173/methods/damped-newton). With `
 The solver tries `x − α f(x) / f′(x)` starting at the chosen α₀ each iteration, with 0 < α₀ ≤ 1. It allows up to 20 halvings. A trial must stay within ±10¹², evaluate to a finite value and strictly reduce the residual to at most `(1 − 0.0001 α) |f(x)|`. Rejected function evaluations count toward the total. Each accepted point contributes one iteration. The solver stops successfully at |f(x)| ≤ ε.
 
 The solid axis segment marks the accepted displacement. A cross marks the full Newton proposal when distinct and in view. Use **Follow tangent** to inspect a single update. Debugger exposes `full`, `alpha` and `backtracks` alongside the Newton variables. Try `backtracks > 0`.
+
+## Inspect Fixed-Point Iteration
+
+Open [Fixed-Point Iteration](http://127.0.0.1:5173/methods/fixed-point). Enter the right side of x = g(x). Each update sets x to g(x). The cobweb connects the map to the diagonal y = x. Use **Follow point** to inspect the last few updates.
+
+- Try `(x + 2/x)/2` from 2, then `2/x` from 2. Both maps fix √2. The first converges and the second cycles between 2 and 1.
+- The stopping test uses |g(x) − x| ≤ ε. The debugger exposes `gx`, `dgx` and the signed residual `fx`. The derivative helps interpret local behavior and is optional for the iteration.
+- A branch to a root finder solves f(x) = g(x) − x. A branch in the other direction uses g(x) = x + f(x). The transformed expression is shown before running. This mapping can diverge.
+
+## Inspect Regula Falsi
+
+Open [Regula Falsi](http://127.0.0.1:5173/methods/regula-falsi). Classical false position intersects a secant with the x-axis, then replaces the endpoint with the same sign as the sampled value. Choose a continuous function and a sign-changing interval. The method uses the same width and residual stopping checks as Brent. Convergence shows |f(x)|. The table records the remaining width separately.
+
+Try `x^10 - 1` on [0, 2] with the breakpoint `held >= 5`. Endpoint b stays fixed. Inspect the slow progress or branch to Bisection.
 
 ## Inspect Newton-Raphson Method
 
@@ -135,8 +149,8 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 
 ## Development
 
-- `backend/Core` contains the expression parser, automatic differentiation and all seven solvers. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/systems for both 2×2 traces and contours, POST /api/systems/contours for resampling, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Core` contains the expression parser, automatic differentiation and all nine solvers. It has no web dependencies.
+- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/fixed-point, POST /api/regula-falsi, POST /api/newton-raphson and POST /api/secant for traces, POST /api/systems for both 2×2 traces and contours, POST /api/systems/contours for resampling, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh
@@ -158,7 +172,7 @@ npm --prefix frontend run build:local
 dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
 ```
 
-ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All seven method URLs support direct navigation and reload. `GET /health` returns a JSON status. The nine API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All nine method URLs support direct navigation and reload. `GET /health` returns a JSON status. The eleven API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
 
 The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
 

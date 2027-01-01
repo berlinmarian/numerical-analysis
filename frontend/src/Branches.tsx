@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { GitBranch, Play, X } from "lucide-react";
-import { type Branch, seedBranch, stepNumber } from "./branch";
+import {
+  branchExpression,
+  type Branch,
+  seedBranch,
+  stepNumber,
+} from "./branch";
 import {
   calculate,
   experimentInput,
@@ -205,10 +210,16 @@ export function Branches({
                     change({
                       ...draft,
                       method: target,
-                      fields:
-                        target === "secant" || draft.method === "secant"
+                      fields: {
+                        ...(target === "secant" || draft.method === "secant"
                           ? seedBranch(draft.fields, trace, draft.from, target)
-                          : draft.fields,
+                          : draft.fields),
+                        function: branchExpression(
+                          method,
+                          target,
+                          fields.function,
+                        ),
+                      },
                       retryAdvice: undefined,
                     });
                   }}
@@ -240,9 +251,20 @@ export function Branches({
             </form>
             <div className="source-point">
               <h3>Source · {methods[method]}</h3>
-              <code>f(x) = {fields.function}</code>
+              <code>
+                {method === "fixed-point" ? "g(x)" : "f(x)"} = {fields.function}
+              </code>
+              {fields.function !== draft.fields.function && (
+                <code>
+                  Branch · {draft.method === "fixed-point" ? "g(x)" : "f(x)"} ={" "}
+                  {draft.fields.function}
+                </code>
+              )}
               <code className="source-values">
-                <span>x = {point.x}</span> <span>f(x) = {point.fx}</span>
+                <span>x = {point.x}</span>{" "}
+                <span>
+                  {"gx" in point ? "g(x) − x" : "f(x)"} = {point.fx}
+                </span>
               </code>
               {"previousX" in point && point.previousX !== null && (
                 <code>Previous x = {point.previousX}</code>
@@ -254,17 +276,21 @@ export function Branches({
               )}
               <p>
                 {draft.retryAdvice ??
-                  (draft.method === "brent"
-                    ? "Choose a continuous interval with opposite endpoint signs. Brent checks the retained bracket width."
-                    : draft.method === "damped-newton"
-                      ? "Start at the selected x. Each line search begins at α₀ and shortens the step as needed."
-                      : draft.method === "secant"
-                        ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
-                        : draft.method === "newton-raphson"
-                          ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
-                          : "a" in point
-                            ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
-                            : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
+                  (draft.method === "fixed-point"
+                    ? "Iterate g(x) and check |g(x) − x|. A map with the same fixed points can still diverge."
+                    : draft.method === "regula-falsi"
+                      ? "Choose a continuous interval with opposite endpoint signs. The secant selects the next point."
+                      : draft.method === "brent"
+                        ? "Choose a continuous interval with opposite endpoint signs. Brent checks the retained bracket width."
+                        : draft.method === "damped-newton"
+                          ? "Start at the selected x. Each line search begins at α₀ and shortens the step as needed."
+                          : draft.method === "secant"
+                            ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
+                            : draft.method === "newton-raphson"
+                              ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
+                              : "a" in point
+                                ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
+                                : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
               </p>
               <p>
                 Each run saves a separate branch until you edit or rerun the

@@ -35,6 +35,89 @@ export function Explanation({
   index: number;
   tolerance: number;
 }) {
+  if ("gx" in step) {
+    const { x, gx, dgx, fx } = step;
+    return (
+      <section className="panel explanation" aria-label="Step explanation">
+        <div>
+          <h3>Step {index + 1} · Fixed point</h3>
+          <code>
+            x = {x}
+            <br />
+            g(x) = {gx}
+          </code>
+          <p>
+            {step.next === null
+              ? "Stop · " + status
+              : "Move to g(x), then across to the diagonal."}
+          </p>
+        </div>
+        <div>
+          <h3>Local slope</h3>
+          <code>g′(x) = {dgx ?? "undefined"}</code>
+          <p>
+            {dgx === null
+              ? "The map can still be iterated without a derivative."
+              : Math.abs(dgx) === 1
+                ? "Unit slope magnitude is inconclusive."
+                : Math.abs(dgx) < 1
+                  ? "The map locally contracts small perturbations."
+                  : "The map locally expands small perturbations."}
+          </p>
+        </div>
+        <div>
+          <h3>Fixed-point residual</h3>
+          <code>
+            |g(x) − x| = {format(Math.abs(fx))}
+            <br />
+            {Math.abs(fx) <= tolerance ? "≤" : ">"} ε = {tolerance}
+          </code>
+        </div>
+      </section>
+    );
+  }
+  if ("retained" in step) {
+    const { a, b, fa, x, fx, retained, bound } = step;
+    const left = Math.sign(fa) === Math.sign(fx);
+    return (
+      <section className="panel explanation" aria-label="Step explanation">
+        <div>
+          <h3>
+            Step {status === "Endpoint root" ? 0 : index + 1} · Regula Falsi
+          </h3>
+          {status !== "Endpoint root" && (
+            <Formula latex="x=\frac{af(b)-bf(a)}{f(b)-f(a)}" />
+          )}
+          <p>{step.reason}</p>
+        </div>
+        <div>
+          <h3>Selected point</h3>
+          <code>
+            x = {x}
+            <br />
+            f(x) = {fx}
+          </code>
+          <p>
+            {next ? "Continue with the retained interval." : "Stop · " + status}
+          </p>
+        </div>
+        <div>
+          <h3>{fx === 0 ? "Root found" : "Retained bracket"}</h3>
+          <code>
+            {fx === 0
+              ? "x = " + x
+              : "[" + (left ? x : a) + ", " + (left ? b : x) + "]"}
+          </code>
+          {fx !== 0 && (
+            <p>
+              Width {format(bound)} · {left ? "b" : "a"} held for {retained}{" "}
+              {retained === 1 ? "step" : "steps"}.
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
   if ("kind" in step)
     return (
       <BrentExplanation

@@ -15,7 +15,13 @@ export const Formula = memo(function Formula({ latex }: { latex: string }) {
   return <span ref={element} />;
 });
 
-export function Preview({ expression }: { expression: string }) {
+export function Preview({
+  expression,
+  symbol = "f",
+}: {
+  expression: string;
+  symbol?: string;
+}) {
   const [preview, setPreview] = useState<{ latex?: string; error?: string }>(
     {},
   );
@@ -46,7 +52,7 @@ export function Preview({ expression }: { expression: string }) {
 
   return (
     <div className="preview" id="preview" aria-live="polite">
-      {preview.latex && <Formula latex={"f(x) = " + preview.latex} />}
+      {preview.latex && <Formula latex={symbol + "(x) = " + preview.latex} />}
       {preview.error && <span className="syntax">{preview.error}</span>}
     </div>
   );

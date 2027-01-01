@@ -22,13 +22,15 @@ export function Convergence({
   const count = steps.length;
   const current = steps[index];
   const metric =
-    "next" in current
-      ? "|f(x)|"
-      : status === "Check continuity"
-        ? "kind" in current
-          ? "Bracket width"
-          : "Interval radius"
-        : "Error bound";
+    "gx" in current
+      ? "|g(x) − x|"
+      : "retained" in current || "next" in current
+        ? "|f(x)|"
+        : status === "Check continuity"
+          ? "kind" in current
+            ? "Bracket width"
+            : "Interval radius"
+          : "Error bound";
   const first = startsAtEndpoint(trace) ? 0 : 1;
   const values = steps.map(measure);
   const scale = logScale(width, height, count, values, tolerance);

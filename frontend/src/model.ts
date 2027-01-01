@@ -54,6 +54,18 @@ export function format(n: number, digits = 8) {
   return String(+n.toPrecision(digits));
 }
 
+export type FixedPointStep = {
+  x: number;
+  gx: number;
+  dgx: number | null;
+  fx: number;
+  next: number | null;
+};
+export type RegulaStep = Step & {
+  kind: "Regula Falsi";
+  retained: number;
+  reason: string;
+};
 export type NewtonStep = {
   x: number;
   fx: number;
@@ -77,9 +89,22 @@ export type DampedStep = NewtonStep & {
   backtracks: number;
 };
 export type SolverStep =
-  Step | BrentStep | NewtonStep | DampedStep | SecantStep;
+  | Step
+  | BrentStep
+  | FixedPointStep
+  | RegulaStep
+  | NewtonStep
+  | DampedStep
+  | SecantStep;
 export type Calculation = {
-  steps: Step[] | BrentStep[] | NewtonStep[] | DampedStep[] | SecantStep[];
+  steps:
+    | Step[]
+    | BrentStep[]
+    | FixedPointStep[]
+    | RegulaStep[]
+    | NewtonStep[]
+    | DampedStep[]
+    | SecantStep[];
   status: string;
   evaluations?: number;
 };
@@ -100,14 +125,18 @@ export const secantExamples = [
 ];
 
 export function measure(step: SolverStep) {
-  return "bound" in step ? step.bound : Math.abs(step.fx);
+  return "bound" in step && !("retained" in step)
+    ? step.bound
+    : Math.abs(step.fx);
 }
 
 export const methods = {
   bisection: "Bisection Method",
   brent: "Brent’s Method",
   "damped-newton": "Damped Newton Method",
+  "fixed-point": "Fixed-Point Iteration",
   "newton-raphson": "Newton-Raphson Method",
+  "regula-falsi": "Regula Falsi",
   secant: "Secant Method",
 };
 export const labels = {
@@ -129,7 +158,19 @@ export const examplesByMethod = {
     ...examples,
   ],
   "damped-newton": [{ function: "log(x)", x0: "10" }, ...newtonExamples],
+  "fixed-point": [
+    { function: "cos(x)", x0: "1" },
+    { function: "(x + 2/x)/2", x0: "2" },
+    { function: "2/x", x0: "2" },
+    { function: "exp(-x)", x0: "1" },
+    { function: "2*x", x0: "1" },
+  ],
   "newton-raphson": newtonExamples,
+  "regula-falsi": [
+    { function: "x^3 - x - 2", a: "1", b: "2" },
+    { function: "x^10 - 1", a: "0", b: "2" },
+    ...examples,
+  ],
   secant: secantExamples,
 } satisfies Record<Method, Partial<Fields>[]>;
 
@@ -152,7 +193,7 @@ export function experimentInput(method: Method, values: Fields) {
       method,
       parameters: { ...common, x0: +values.x0, x1: +values.x1 },
     } as const;
-  return method === "newton-raphson"
+  return method === "newton-raphson" || method === "fixed-point"
     ? ({
         version: 1,
         method,
@@ -188,6 +229,7 @@ export function isSuccess(status: string) {
   return (
     status === "Converged" ||
     status === "Exact root" ||
+    status === "Exact fixed point" ||
     status === "Endpoint root"
   );
 }

@@ -8,6 +8,16 @@ export function variables(
   tolerance: number,
 ): Values {
   const current = trace.steps[index];
+  if ("gx" in current)
+    return {
+      step: index + 1,
+      x: current.x,
+      fx: current.fx,
+      gx: current.gx,
+      dgx: current.dgx ?? undefined,
+      next: current.next ?? undefined,
+      tolerance,
+    };
   if ("previousX" in current) {
     const { x, fx, previousX, previousFx, next } = current;
     return {
@@ -49,12 +59,14 @@ export function variables(
     fa,
     fb,
     fx,
-    ...("kind" in current
-      ? {
-          bisected: Number(current.kind === "Bisection"),
-          iqi: Number(current.kind === "IQI"),
-        }
-      : {}),
+    ...("retained" in current
+      ? { held: current.retained }
+      : "kind" in current
+        ? {
+            bisected: Number(current.kind === "Bisection"),
+            iqi: Number(current.kind === "IQI"),
+          }
+        : {}),
     width: b - a,
     bound,
     tolerance,
@@ -95,6 +107,8 @@ const secantWatched = [
   "dx",
   "tolerance",
 ] as const;
+const fixedWatched = ["x", "gx", "dgx", "fx", "next", "tolerance"] as const;
+const regulaWatched = [...watched, "held"] as const;
 const brentWatched = [...watched, "bisected", "iqi"] as const;
 const dampedWatched = [
   ...newtonWatched,
@@ -119,6 +133,8 @@ const systemWatched = [
   "tolerance",
 ] as const;
 export function variablesFor(frame: Values) {
+  if ("gx" in frame) return fixedWatched;
+  if ("held" in frame) return regulaWatched;
   if ("residual" in frame) return systemWatched;
   if ("bisected" in frame) return brentWatched;
   if ("alpha" in frame) return dampedWatched;
@@ -130,6 +146,8 @@ export function variablesFor(frame: Values) {
 }
 type Name =
   | "step"
+  | (typeof fixedWatched)[number]
+  | (typeof regulaWatched)[number]
   | (typeof systemWatched)[number]
   | (typeof brentWatched)[number]
   | (typeof dampedWatched)[number]

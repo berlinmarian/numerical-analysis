@@ -88,6 +88,7 @@ test("reopens a method URL and compares a cycle to an explicit retry", async ({
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Open methods").click();
+  await button("Single Equations").click();
   await page.getByRole("link", { name: "Newton-Raphson Method" }).click();
   await expect(page).toHaveURL("/methods/newton-raphson");
   await page.reload();
@@ -238,6 +239,7 @@ test("diagnoses a horizontal secant and opens an editable retry", async ({
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Open methods").click();
+  await button("Single Equations").click();
   await page.getByRole("link", { name: "Secant Method" }).click();
   await expect(page.getByLabel("Final result")).toContainText("Converged");
   await button("Examples").click();
@@ -366,9 +368,12 @@ test("animates the drawer and playback and honors reduced motion", async ({
   });
   await button("Open methods").click();
   const drawer = page.getByRole("dialog", { name: "Methods" });
+  await expect(drawer.getByRole("link")).toHaveCount(0);
+  await button("Single Equations").click();
+  await button("Nonlinear Systems").click();
   await expect(
     drawer.getByRole("region", { name: /Single Equations/ }).getByRole("link"),
-  ).toHaveCount(5);
+  ).toHaveCount(7);
   await expect(drawer).toHaveAttribute("data-slide", "yes");
   await expect(
     drawer.getByRole("region", { name: /Nonlinear Systems/ }).getByRole("link"),
@@ -379,7 +384,9 @@ test("animates the drawer and playback and honors reduced motion", async ({
     "Bisection Method",
     "Brent’s Method",
     "Damped Newton Method",
+    "Fixed-Point Iteration",
     "Newton-Raphson Method",
+    "Regula Falsi",
     "Secant Method",
   ]);
   await page.keyboard.press("Escape");
@@ -398,6 +405,11 @@ test("animates the drawer and playback and honors reduced motion", async ({
   );
   await button("Open methods").click();
   await expect(drawer).toHaveCSS("transition-duration", "0s");
+  await expect(drawer.getByRole("link")).toHaveCount(0);
+  await button("Single Equations").click();
+  await button("Single Equations").click();
+  await expect(drawer.getByRole("link")).toHaveCount(0);
+  await button("Single Equations").click();
   await drawer.getByRole("link", { name: "Brent’s Method" }).click();
   await expect(
     page.getByRole("heading", { name: "Brent’s Method" }),
@@ -407,6 +419,7 @@ test("animates the drawer and playback and honors reduced motion", async ({
 test("explores both nonlinear system traces", async ({ page }, info) => {
   await page.goto("/");
   await page.getByLabel("Open methods").click();
+  await page.getByRole("button", { name: "Nonlinear Systems" }).click();
   await page.getByRole("link", { name: "Newton Method for Systems" }).click();
   await expect(page.locator(".system-result").first()).toContainText(
     "5 iterations",
@@ -535,5 +548,76 @@ test("diagnoses a singular linearization and restarts at an editable point", asy
   );
   await page.getByText("Back to original").click();
   await expect(issue).toBeVisible();
+  await checkLayout(page);
+});
+
+test("follows the cobweb and diagnoses a two-cycle", async ({ page }, info) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Open methods").click();
+  await button("Single Equations").click();
+  await page.getByRole("link", { name: "Fixed-Point Iteration" }).click();
+  await expect(page.getByLabel("Final result")).toContainText("Converged");
+  await expect(page.getByLabel("Iteration function g(x)")).toHaveValue(
+    "cos(x)",
+  );
+  await expect(page.locator(".cobweb path")).toHaveCount(2);
+  await button("Show step 5").click();
+  await expect(page.locator(".cobweb path")).toHaveCount(6);
+  await checkLayout(page);
+  await page.locator(".work").screenshot({
+    path: info.outputPath("cobweb.png"),
+    animations: "disabled",
+  });
+  await button("Follow point").click();
+  await button("Convergence").click();
+  await expect(page.getByRole("img", { name: /g\(x\) − x/ })).toBeVisible();
+  await button("Examples").click();
+  await button("2/x").click();
+  await expect(page.getByLabel("Run diagnosis")).toContainText("period 2");
+  await button("Branch from step 1").click();
+  await page.getByLabel("Branch method").selectOption("newton-raphson");
+  await expect(page.locator(".source-point")).toContainText(
+    "Branch · f(x) = (2/x)-x",
+  );
+  await button("Run branch").click();
+  await expect(page.locator(".comparison")).toContainText("Converged");
+  await checkLayout(page);
+});
+
+test("shows the Regula Falsi secant and breaks on a held endpoint", async ({
+  page,
+}, info) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/methods/regula-falsi");
+  await expect(page.getByLabel("Final result")).toContainText("Converged");
+  await expect(page.locator(".construction path")).toHaveAttribute("d", /L/);
+  await expect(page.getByLabel("Step explanation")).toContainText("1.333333");
+  await expect(
+    page.getByLabel("Step explanation").locator(".katex"),
+  ).toBeVisible();
+  await checkLayout(page);
+  await page.locator(".work").screenshot({
+    path: info.outputPath("regula.png"),
+    animations: "disabled",
+  });
+  await button("Examples").click();
+  await button("x^10 - 1").click();
+  await expect(page.getByLabel("Run diagnosis")).toContainText(
+    "100 consecutive steps",
+  );
+  await button("Debugger").click();
+  await button("held >= 5").click();
+  await button("Add breakpoint").click();
+  await button("Next breakpoint").click();
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "b held for 5 steps",
+  );
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+    "download",
+    "regula-falsi.csv",
+  );
   await checkLayout(page);
 });
