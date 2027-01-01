@@ -28,51 +28,33 @@ var app = builder.Build();
 if (File.Exists(index))
 {
     app.UseStaticFiles();
-    foreach (var route in new[] { "/", "/methods/bisection", "/methods/newton-raphson", "/methods/secant" })
-        app.MapGet(route, () => Results.File(index, "text/html"));
+    app.MapGet("/", () => Results.File(index, "text/html"));
+    foreach (var slug in new[] { "bisection", "brent", "damped-newton", "newton-raphson", "secant" })
+        app.MapGet("/methods/" + slug, () => Results.File(index, "text/html"));
 }
 app.UseRouting();
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 var api = app.MapGroup("/api").RequireRateLimiting("calculations");
 
+IResult Solve<T>(Func<T> solve)
+{
+    try
+    {
+        return Results.Ok(solve());
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(new { error = error.Message });
+    }
+}
+
 api.MapPost("/bisection", (Experiment input) =>
-{
-    try
-    {
-        var function = Expression.Parse(input.Function);
-        var trace = Bisection.Run(input, function);
-        return Results.Ok(trace);
-    }
-    catch (ArgumentException error)
-    {
-        return Results.BadRequest(new { error = error.Message });
-    }
-});
-
-api.MapPost("/newton-raphson", (NewtonExperiment input) =>
-{
-    try
-    {
-        return Results.Ok(NewtonRaphson.Run(input));
-    }
-    catch (ArgumentException error)
-    {
-        return Results.BadRequest(new { error = error.Message });
-    }
-});
-
-api.MapPost("/secant", (SecantExperiment input) =>
-{
-    try
-    {
-        return Results.Ok(Secant.Run(input));
-    }
-    catch (ArgumentException error)
-    {
-        return Results.BadRequest(new { error = error.Message });
-    }
-});
+    Solve(() => Bisection.Run(input, Expression.Parse(input.Function))));
+api.MapPost("/brent", (Experiment input) => Solve(() => Brent.Run(input)));
+api.MapPost("/damped-newton", (DampedExperiment input) => Solve(() => DampedNewton.Run(input)));
+api.MapPost("/newton-raphson", (NewtonExperiment input) => Solve(() => NewtonRaphson.Run(input)));
+api.MapPost("/secant", (SecantExperiment input) => Solve(() => Secant.Run(input)));
 
 api.MapPost("/preview", (Preview input) =>
 {

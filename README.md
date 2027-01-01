@@ -1,6 +1,6 @@
 # Numerical Analysis
 
-Explore root finding with **Bisection Method**, **Newton-Raphson Method** and **Secant Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
+Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped Newton Method**, **Newton-Raphson Method** and **Secant Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
 ## Inspect Bisection Method
 
@@ -9,6 +9,22 @@ Explore root finding with **Bisection Method**, **Newton-Raphson Method** and **
 3. Switch between **Function plot** and **Convergence** without losing your place. Click the convergence curve or move the slider to select a step. The dashed line marks the tolerance. Zero is drawn separately because its logarithm is undefined.
 4. The interval changes color each step and repeats every six steps. Enable **Show previous points** below the function plot to see earlier midpoints as small hollow circles in their original colors. The current point stays solid.
 5. For very narrow intervals, **Follow interval** displays horizontal offsets (Δx) relative to the marked center.
+
+## Inspect Brent’s Method
+
+Open [Brent’s Method](http://127.0.0.1:5173/methods/brent). Choose a continuous function and a sign-changing bracket. This root finder uses Brent–Dekker interpolation with a Bisection fallback. For `x^3 - x - 2` on [1, 2], the first step uses a secant. Step 2 uses inverse quadratic interpolation (IQI). The dashed construction shows the interpolation and the solid marker shows the evaluated point.
+
+- **Iteration history** gives the bracket before each step. The explanation shows why that step was chosen and which interval remains. The retained width bounds the error in x under the continuity assumption. Stop when that width is at most ε or the solver evaluates an exact zero.
+- Try `x^10 - 1` on [0, 2] with the breakpoint `bisected == 1` to see why a proposal was rejected. Try `iqi == 1` to inspect a three-point interpolation.
+- A regular branch starts from the displayed interval. **Prepare retry** after an iteration limit starts from the retained interval with fresh interpolation history.
+
+## Inspect Damped Newton Method
+
+Open [Damped Newton Method](http://127.0.0.1:5173/methods/damped-newton). With `log(x)` from 10 the full Newton proposal is about −13.026, outside the domain. Starting with α₀ = 1, the line search halves α twice and accepts x ≈ 4.24354 at α = 0.25. Try a Newton-Raphson branch from step 1 to compare the domain error.
+
+The solver tries `x − α f(x) / f′(x)` starting at the chosen α₀ each iteration, with 0 < α₀ ≤ 1. It allows up to 20 halvings. A trial must stay within ±10¹², evaluate to a finite value and strictly reduce the residual to at most `(1 − 0.0001 α) |f(x)|`. Rejected function evaluations count toward the total. Each accepted point contributes one iteration. The solver stops successfully at |f(x)| ≤ ε.
+
+The solid axis segment marks the accepted displacement. A cross marks the full Newton proposal when distinct and in view. Use **Follow tangent** to inspect a single update. Debugger exposes `full`, `alpha` and `backtracks` alongside the Newton variables. Try `backtracks > 0`.
 
 ## Inspect Newton-Raphson Method
 
@@ -37,7 +53,7 @@ The dashed line through (1, −1) and (2, 2) crosses the x-axis at 4/3. Each upd
 
 Open **Debugger** after a calculation to compare the previous and current values. The debugger controls playback of the recorded trace. The solver has already finished, so breakpoints leave the result and CSV unchanged.
 
-Focus the iteration slider to use the arrow keys for single steps, Home and End for the first and last points, and Space to play or pause. The comparison slider also supports the arrow keys.
+Menu, control, chart and playback transitions follow the system’s reduced motion preference. Focus the iteration slider to use the arrow keys for single steps, Home and End for the first and last points, and Space to play or pause. The comparison slider also supports the arrow keys.
 
 Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add**, then **Continue**. Playback pauses at step 4. The interval width has halved, yet the residual magnitude has grown from about 0.092 to 0.296. **Next breakpoint** jumps directly to the next stop. **Restart** returns to the first step.
 
@@ -57,7 +73,7 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 
 The function stays fixed. A Bisection branch starts with the selected bracket. When switching from Newton-Raphson to Bisection, the form suggests bounds only if a neighboring estimate has the opposite sign or one point is a root. Otherwise enter a suitable interval. Check continuity before using a sign change.
 
-To compare all three methods, start at step 1 of the default Secant example. Run a Bisection branch with [1, 2], then a Newton-Raphson branch from 2. **All runs** appears under the comparison after the second branch. It shows full totals for the source and all saved branches. A branch into Secant uses the selected point as x₁ and proposes a distinct companion when available.
+To compare three methods, start at step 1 of the default Secant example. Run a Bisection branch with [1, 2], then a Newton-Raphson branch from 2. **All runs** appears under the comparison after the second branch. It shows full totals for the source and all saved branches. A branch into Secant uses the selected point as x₁ and proposes a distinct companion when available.
 
 **Function evaluations** counts calls made by the solver, including starting values and failed domain evaluations. Plot samples are excluded. Newton-Raphson computes the function and derivative in one combined call. Counts describe how many calls were made. Their computational costs can differ.
 
@@ -102,8 +118,8 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 
 ## Development
 
-- `backend/Core` contains the expression parser, automatic differentiation and all three solvers. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection, POST /api/newton-raphson and POST /api/secant for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Core` contains the expression parser, automatic differentiation and all five solvers. It has no web dependencies.
+- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh
@@ -123,7 +139,7 @@ npm --prefix frontend run build:local
 dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
 ```
 
-ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All three method URLs support direct navigation and reload. `GET /health` returns a JSON status. The five API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All five method URLs support direct navigation and reload. `GET /health` returns a JSON status. The seven API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
 
 The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
 

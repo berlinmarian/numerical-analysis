@@ -9,11 +9,13 @@ function summary(run: Branch, start: number) {
   return {
     Method: methods[method],
     Start:
-      method === "bisection"
+      method === "bisection" || method === "brent"
         ? "[" + fields.a + ", " + fields.b + "]"
         : method === "secant"
           ? "(" + fields.x0 + ", " + fields.x1 + ")"
-          : "x₀ = " + fields.x0,
+          : "x₀ = " +
+            fields.x0 +
+            (method === "damped-newton" ? ", α₀ = " + fields.damping : ""),
     Tolerance: fields.tolerance,
     "Max iterations": fields.limit,
     "Stop reason": trace.status,
@@ -118,10 +120,10 @@ export function Comparison({
           ))}
         </dl>
         <p>
-          Totals cover each full run. Bisection counts midpoints. Newton-Raphson
-          and Secant count accepted updates. Evaluations include starting values
-          and failed calls. A Newton value and its derivative use one combined
-          call.
+          Totals cover each full run. Bisection and Brent count bracket steps.
+          Newton methods and Secant count accepted updates. Evaluations include
+          starting values and failed calls. A Newton value and its derivative
+          use one combined call.
         </p>
       </div>
       <div>
@@ -223,8 +225,8 @@ export function Comparison({
         </div>
         <p>
           Offset 0 aligns source step {stepNumber(source.trace, source.from)}{" "}
-          with the first branch point. Both lines show |f(x)|. Bisection tests
-          its error bound along x. Newton-Raphson and Secant test |f(x)|.
+          with the first branch point. Both lines show |f(x)|. Bisection and
+          Brent use bounds along x. Newton methods and Secant use |f(x)|.
         </p>
       </div>
     </section>

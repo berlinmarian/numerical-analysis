@@ -20,10 +20,23 @@ export function diagnose(
   const residual = Math.abs(fx);
   if ("a" in last) {
     const { a, b, bound } = last;
+    if ("kind" in last && status === "Iteration limit") {
+      const left = Math.sign(last.fa) === Math.sign(fx);
+      return {
+        evidence: `The retained bracket width ${bound} exceeds ε = ${tolerance}.`,
+        advice:
+          "Restart from the retained bracket. Interpolation history starts fresh.",
+        changes: {
+          a: String(left ? x : a),
+          b: String(left ? b : x),
+          limit: String(Math.min(500, Math.max(+fields.limit * 2, 10))),
+        },
+      };
+    }
     switch (status) {
       case "Check continuity":
         return {
-          evidence: `The interval [${a}, ${b}] shrank to radius ${bound}, yet |f(x)| = ${residual}. A sign change across a pole can mimic a root.`,
+          evidence: `The interval [${a}, ${b}] shrank to ${"kind" in last ? "width" : "radius"} ${bound}, yet |f(x)| = ${residual}. A sign change across a pole can mimic a root.`,
           advice:
             "Verify continuity first. Enter new bounds with opposite signs in a continuous region. There may be no root.",
           changes: { a: "", b: "" },
@@ -109,6 +122,13 @@ export function diagnose(
     return;
   }
   const previous = steps[steps.length - 2];
+  if ("alpha" in last && status === "Line search failed")
+    return {
+      evidence: `After ${last.backtracks} halvings, no valid trial reduced |f(x)| sufficiently.`,
+      advice:
+        "Choose another starting value near a root and check the domain and slope.",
+      changes: { x0: "" },
+    };
   const { dfx } = last;
   switch (status) {
     case "Cycle detected": {

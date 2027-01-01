@@ -89,6 +89,8 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
       <div className="presets">
         {[
           "step == 4",
+          ...("bisected" in frames[0] ? ["bisected == 1", "iqi == 1"] : []),
+          ...("alpha" in frames[0] ? ["alpha < 1", "backtracks > 0"] : []),
           newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
           ...(newton ? ["abs(dx) > 10"] : secant ? ["abs(dx) < 0.01"] : []),
           "abs(fx) > abs(prev.fx)",

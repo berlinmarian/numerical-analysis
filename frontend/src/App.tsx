@@ -24,9 +24,7 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import {
-  examples,
-  newtonExamples,
-  secantExamples,
+  examplesByMethod,
   initial,
   format,
   measure,
@@ -39,11 +37,12 @@ import {
   type Fields,
   type Calculation,
   type Method,
-  type SolverStep,
 } from "./model";
 import { Parameters } from "./Parameters";
 import { Branches } from "./Branches";
 import type { Branch } from "./branch";
+import { BrentGuide, DampedGuide } from "./Hybrid";
+import { historyData } from "./history";
 import { SecantGuide } from "./Secant";
 import { NewtonGuide } from "./Newton";
 import { Preview } from "./Formula";
@@ -55,9 +54,11 @@ import "./style.css";
 import "./debugger.css";
 
 function Results({
+  method,
   trace,
   playback,
 }: {
+  method: Method;
   trace: Calculation;
   playback: Playback;
 }) {
@@ -67,13 +68,15 @@ function Results({
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
   const openMethod = "next" in last;
-  const secant = "previousX" in last;
+  const brent = method === "brent";
   const warning = !isSuccess(status);
   const uncertain = status === "Check continuity";
   const metric = openMethod
     ? "|f(x)|"
     : uncertain
-      ? "Interval radius"
+      ? brent
+        ? "Bracket width"
+        : "Interval radius"
       : "Error bound";
   // Keep the displayed estimate inside the reported bracket, even after zooming to very small tolerances.
   const rounded = format(last.x, 10);
@@ -81,32 +84,7 @@ function Results({
     openMethod || Math.abs(Number(rounded) - last.x) > last.bound / 10
       ? String(last.x)
       : rounded;
-  const columns = secant
-    ? ["Previous x", "f(previous x)", "x", "f(x)", "Next x"]
-    : openMethod
-      ? ["x", "f(x)", "f′(x)", "Next x", "Δx from prev."]
-      : [
-          "Lower (a)",
-          "Upper (b)",
-          endpoint ? "Root (x)" : "Midpoint (x)",
-          "f(x)",
-          metric,
-        ];
-  const values = (s: SolverStep, i: number) =>
-    "previousX" in s
-      ? [s.previousX, s.previousFx, s.x, s.fx, s.next]
-      : "dfx" in s
-        ? [s.x, s.fx, s.dfx, s.next, i ? s.x - steps[i - 1].x : null]
-        : [s.a, s.b, s.x, s.fx, s.bound];
-  const csv = [
-    secant
-      ? "step,previous_x,previous_fx,x,f(x),next_x"
-      : openMethod
-        ? "step,x,f(x),dfx,next_x,dx_from_previous"
-        : "iteration,a,b,x,f(x)," +
-          (uncertain ? "interval_radius" : "error_bound"),
-    ...steps.map((s, i) => [endpoint ? 0 : i + 1, ...values(s, i)].join(",")),
-  ].join("\n");
+  const { columns, rows, csv } = historyData(trace, metric);
   const finalMetric = measure(last);
   const lastChange =
     steps.length > 1 ? Math.abs(last.x - steps[steps.length - 2].x) : null;
@@ -136,7 +114,7 @@ function Results({
           </strong>
         </div>
         <div>
-          {openMethod && warning
+          {(openMethod || brent) && warning
             ? "Last x"
             : warning
               ? "Last midpoint"
@@ -173,13 +151,7 @@ function Results({
             </span>
           )}
           <a
-            download={
-              secant
-                ? "secant.csv"
-                : openMethod
-                  ? "newton-raphson.csv"
-                  : "bisection.csv"
-            }
+            download={method + ".csv"}
             href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}
           >
             <Download />
@@ -187,7 +159,12 @@ function Results({
           </a>
         </div>
         <div className="scroll" ref={scroller}>
-          <table className={debug ? "debug-table" : undefined}>
+          <table
+            className={[
+              debug ? "debug-table" : "",
+              columns.length > 5 ? "wide-history" : "",
+            ].join(" ")}
+          >
             <thead>
               <tr>
                 {debug && <th>Break</th>}
@@ -198,7 +175,7 @@ function Results({
               </tr>
             </thead>
             <tbody>
-              {steps.map((s, i) => (
+              {rows.map((row, i) => (
                 <tr
                   key={i}
                   aria-current={index === i}
@@ -229,9 +206,13 @@ function Results({
                       {endpoint ? 0 : i + 1}
                     </button>
                   </td>
-                  {values(s, i).map((v, j) => (
+                  {row.map((v, j) => (
                     <td title={v === null ? undefined : String(v)} key={j}>
-                      {v === null ? "—" : format(v, 10)}
+                      {v === null
+                        ? "—"
+                        : typeof v === "string"
+                          ? v
+                          : format(v, 10)}
                     </td>
                   ))}
                 </tr>
@@ -250,9 +231,11 @@ export function App() {
     (Object.keys(methods) as Method[]).find(
       (slug) => path === "/methods/" + slug,
     ) ?? "bisection";
+  const damped = method === "damped-newton";
+  const brent = method === "brent";
   const newton = method === "newton-raphson";
   const secant = method === "secant";
-  const choices = secant ? secantExamples : newton ? newtonExamples : examples;
+  const choices = examplesByMethod[method];
   const defaults = { ...initial, ...choices[0] };
   const title = methods[method];
   const [fields, setFields] = useState<Fields>(defaults);
@@ -524,6 +507,7 @@ export function App() {
               select={select}
             />
             <Explanation
+              key={"explanation-" + index}
               step={run.trace.steps[index]}
               status={run.trace.status}
               next={run.trace.steps[index + 1]}
@@ -531,6 +515,7 @@ export function App() {
               tolerance={run.input.parameters.tolerance}
             />
             <Results
+              method={method}
               key={"results-" + run.id}
               trace={run.trace}
               playback={playback}
@@ -592,7 +577,11 @@ export function App() {
           </p>
           <code>sin, cos, tan, sqrt, abs, exp, ln, log</code>
           <p>Both ln and log are natural logarithms.</p>
-          {secant ? (
+          {brent ? (
+            <BrentGuide />
+          ) : damped ? (
+            <DampedGuide />
+          ) : secant ? (
             <SecantGuide />
           ) : newton ? (
             <NewtonGuide />
@@ -659,7 +648,17 @@ export function App() {
             the current step. Next breakpoint skips directly to the next stop.
           </p>
           <p>
-            {secant ? (
+            {brent ? (
+              <>
+                Use step, a, b, x, fa, fb, fx, width, bound, bisected, iqi or
+                tolerance. Try bisected == 1 to inspect fallback steps.
+              </>
+            ) : damped ? (
+              <>
+                Use step, x, fx, dfx, dx, full, alpha, backtracks, next or
+                tolerance. Try alpha &lt; 1 to find shortened updates.
+              </>
+            ) : secant ? (
               <>
                 Use step, x, fx, xprev, fprev, dx, next or tolerance. Here xprev
                 and fprev are the first point of the current pair. dx is x −

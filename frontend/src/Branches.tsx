@@ -254,13 +254,17 @@ export function Branches({
               )}
               <p>
                 {draft.retryAdvice ??
-                  (draft.method === "secant"
-                    ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
-                    : draft.method === "newton-raphson"
-                      ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
-                      : "a" in point
-                        ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
-                        : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
+                  (draft.method === "brent"
+                    ? "Choose a continuous interval with opposite endpoint signs. Brent checks the retained bracket width."
+                    : draft.method === "damped-newton"
+                      ? "Start at the selected x. Each line search begins at α₀ and shortens the step as needed."
+                      : draft.method === "secant"
+                        ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
+                        : draft.method === "newton-raphson"
+                          ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
+                          : "a" in point
+                            ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
+                            : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
               </p>
               <p>
                 Each run saves a separate branch until you edit or rerun the

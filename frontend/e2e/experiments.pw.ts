@@ -263,3 +263,135 @@ test("diagnoses a horizontal secant and opens an editable retry", async ({
   await button("Reset").click();
   await expect(page.getByLabel("Final result")).toContainText("Converged");
 });
+
+test("tracks Brent interpolation, fallback and the retained interval", async ({
+  page,
+}, info) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/methods/brent");
+  await expect(page.getByLabel("Final result")).toContainText(
+    /Converged|Exact root/,
+  );
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "Step 1 · Secant",
+  );
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+    "download",
+    "brent.csv",
+  );
+  await button("Debugger").click();
+  await button("iqi == 1").click();
+  await button("Add breakpoint").click();
+  await button("Next breakpoint").click();
+  await expect(page.getByLabel("Step explanation")).toContainText("· IQI");
+  await expect(page.locator(".construction path")).toHaveAttribute("d", /Q/);
+  await expect(page.locator("#preview .katex")).toBeVisible();
+  await checkLayout(page);
+  await page
+    .locator(".work")
+    .screenshot({ path: info.outputPath("brent.png"), animations: "disabled" });
+  await button("Examples").click();
+  await button("x^10 - 1").click();
+  await expect(page.locator(".history tbody")).toContainText("Bisection");
+  await button("bisected == 1").click();
+  await button("Add breakpoint").click();
+  await button("Next breakpoint").click();
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "· Bisection",
+  );
+  await expect(page.getByLabel("Step explanation")).toContainText("midpoint");
+  await button("Convergence").click();
+  await expect(
+    page.getByRole("img", { name: /Error bound by iteration/ }),
+  ).toBeVisible();
+});
+
+test("backtracks a Newton step and compares the full Newton domain error", async ({
+  page,
+}, info) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/methods/damped-newton");
+  await expect(page.getByLabel("Final result")).toContainText(
+    /Converged|Exact root/,
+  );
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "Accepted α = 0.25",
+  );
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "Backtracks = 2",
+  );
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+    "download",
+    "damped-newton.csv",
+  );
+  await expect(page.locator("#preview .katex")).toBeVisible();
+  await checkLayout(page);
+  await page.locator(".work").screenshot({
+    path: info.outputPath("damping.png"),
+    animations: "disabled",
+  });
+  await button("Branch from step 1").click();
+  await page.getByLabel("Branch method").selectOption("newton-raphson");
+  await button("Run branch").click();
+  await expect(page.getByLabel("Branch diagnosis")).toContainText(
+    "Domain error",
+  );
+  await page.getByLabel("Branch method").selectOption("damped-newton");
+  await page.getByLabel("Branch Initial damping (α₀)").fill("0.5");
+  await button("Run branch").click();
+  await expect(page.getByLabel("Experiment comparison")).toContainText(
+    "α₀ = 0.5",
+  );
+  await checkLayout(page);
+});
+
+test("animates the drawer and playback and honors reduced motion", async ({
+  page,
+}) => {
+  await page.goto("/methods/bisection");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await expect(page.getByLabel("Final result")).toContainText("Converged");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    document.addEventListener("transitionrun", (event) => {
+      const element = event.target as Element;
+      if (element.matches(".drawer") && event.propertyName === "transform")
+        element.setAttribute("data-slide", "yes");
+      if (element.matches(".active-point") && event.propertyName === "cx")
+        element.setAttribute("data-motion", "yes");
+    });
+  });
+  await button("Open methods").click();
+  const drawer = page.getByRole("dialog", { name: "Methods" });
+  await expect(drawer).toHaveAttribute("data-slide", "yes");
+  await expect(drawer.getByRole("link")).toHaveText([
+    "Bisection Method",
+    "Brent’s Method",
+    "Damped Newton Method",
+    "Newton-Raphson Method",
+    "Secant Method",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await button("Play iterations").click();
+  await expect(page.locator(".active-point").first()).toHaveAttribute(
+    "data-motion",
+    "yes",
+  );
+  await button("Pause").click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await button("Next iteration").click();
+  await expect(page.locator(".active-point").first()).toHaveCSS(
+    "transition-duration",
+    "0s",
+  );
+  await button("Open methods").click();
+  await expect(drawer).toHaveCSS("transition-duration", "0s");
+  await drawer.getByRole("link", { name: "Brent’s Method" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Brent’s Method" }),
+  ).toBeVisible();
+});

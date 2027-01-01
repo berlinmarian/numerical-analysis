@@ -14,15 +14,22 @@ export function Parameters({
   prefix?: string;
 }) {
   const inputs: Key[] =
-    method === "secant"
-      ? ["x0", "x1", "tolerance", "limit"]
-      : method === "newton-raphson"
-        ? ["x0", "tolerance", "limit"]
-        : ["a", "b", "tolerance", "limit"];
+    method === "damped-newton"
+      ? ["x0", "damping", "tolerance", "limit"]
+      : method === "secant"
+        ? ["x0", "x1", "tolerance", "limit"]
+        : method === "newton-raphson"
+          ? ["x0", "tolerance", "limit"]
+          : ["a", "b", "tolerance", "limit"];
   const wideBounds = Math.max(fields.a.length, fields.b.length) > 12;
   const widePair = Math.max(fields.x0.length, fields.x1.length) > 12;
+  const wideDamping = Math.max(fields.x0.length, fields.damping.length) > 12;
   const fullWidth = {
-    x0: method !== "secant" || widePair,
+    x0:
+      method === "damped-newton"
+        ? wideDamping
+        : method !== "secant" || widePair,
+    damping: wideDamping,
     x1: widePair,
     a: wideBounds,
     b: wideBounds,
@@ -39,8 +46,8 @@ export function Parameters({
         type="number"
         aria-label={prefix + name(k)}
         step={k === "limit" ? 1 : "any"}
-        min={k === "limit" ? 1 : undefined}
-        max={k === "limit" ? 500 : undefined}
+        min={k === "limit" ? 1 : k === "damping" ? 0 : undefined}
+        max={k === "limit" ? 500 : k === "damping" ? 1 : undefined}
         value={fields[k]}
         onChange={(e) => edit(k, e.target.value)}
       />

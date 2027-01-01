@@ -25,7 +25,9 @@ export function Convergence({
     "next" in current
       ? "|f(x)|"
       : status === "Check continuity"
-        ? "Interval radius"
+        ? "kind" in current
+          ? "Bracket width"
+          : "Interval radius"
         : "Error bound";
   const first = status === "Endpoint root" ? 0 : 1;
   const values = steps.map(measure);
@@ -74,6 +76,7 @@ export function Convergence({
           points={points}
         />
         <path
+          className="projection"
           stroke="#172a39"
           strokeDasharray="3 3"
           d={"M" + x(index) + " " + (top - 6) + "V" + bottom}
@@ -92,6 +95,7 @@ export function Convergence({
           </circle>
         ))}
         <circle
+          className="active-point"
           cx={x(index)}
           cy={y(measure(current))}
           r="6"

@@ -19,6 +19,7 @@ export const initial = {
   ...examples[0],
   x0: "2",
   x1: "1",
+  damping: "1",
   tolerance: "0.000001",
   limit: "100",
 };
@@ -66,9 +67,19 @@ export type SecantStep = {
   fx: number;
   next: number | null;
 };
-export type SolverStep = Step | NewtonStep | SecantStep;
+export type BrentStep = Step & {
+  kind: "Endpoint" | "Bisection" | "Secant" | "IQI";
+  reason: string;
+};
+export type DampedStep = NewtonStep & {
+  full: number | null;
+  alpha: number | null;
+  backtracks: number;
+};
+export type SolverStep =
+  Step | BrentStep | NewtonStep | DampedStep | SecantStep;
 export type Calculation = {
-  steps: Step[] | NewtonStep[] | SecantStep[];
+  steps: Step[] | BrentStep[] | NewtonStep[] | DampedStep[] | SecantStep[];
   status: string;
   evaluations?: number;
 };
@@ -94,18 +105,34 @@ export function measure(step: SolverStep) {
 
 export const methods = {
   bisection: "Bisection Method",
+  brent: "Brent’s Method",
+  "damped-newton": "Damped Newton Method",
   "newton-raphson": "Newton-Raphson Method",
   secant: "Secant Method",
 };
 export const labels = {
   x0: "Starting value (x₀)",
   x1: "Second value (x₁)",
+  damping: "Initial damping (α₀)",
   a: "Lower bound (a)",
   b: "Upper bound (b)",
   tolerance: "Tolerance (ε)",
   limit: "Max iterations",
 };
 export type Method = keyof typeof methods;
+export const examplesByMethod = {
+  bisection: examples,
+  brent: [
+    { function: "x^3 - x - 2", a: "1", b: "2" },
+    { function: "x^10 - 1", a: "0", b: "2" },
+    { function: "1/(x-1.3)", a: "1", b: "2" },
+    ...examples,
+  ],
+  "damped-newton": [{ function: "log(x)", x0: "10" }, ...newtonExamples],
+  "newton-raphson": newtonExamples,
+  secant: secantExamples,
+} satisfies Record<Method, Partial<Fields>[]>;
+
 // Reproducible inputs stay independent of the form, playback and API response.
 export function experimentInput(method: Method, values: Fields) {
   const common = {
@@ -113,6 +140,12 @@ export function experimentInput(method: Method, values: Fields) {
     tolerance: +values.tolerance,
     limit: +values.limit,
   };
+  if (method === "damped-newton")
+    return {
+      version: 1,
+      method,
+      parameters: { ...common, x0: +values.x0, damping: +values.damping },
+    } as const;
   if (method === "secant")
     return {
       version: 1,
@@ -139,7 +172,12 @@ export function calculate(input: ExperimentInput, signal?: AbortSignal) {
 }
 
 export function iterations(trace: Calculation) {
-  if (trace.status === "Endpoint root") return 0;
+  const first = trace.steps[0];
+  if (
+    trace.status === "Endpoint root" ||
+    ("kind" in first && first.kind === "Endpoint")
+  )
+    return 0;
   return trace.steps.length - ("next" in trace.steps[0] ? 1 : 0);
 }
 

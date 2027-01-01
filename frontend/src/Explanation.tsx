@@ -1,3 +1,4 @@
+import { BrentExplanation, DampedExplanation } from "./Hybrid";
 import { SecantExplanation } from "./Secant";
 import { NewtonExplanation } from "./Newton";
 import { Formula } from "./Formula";
@@ -34,6 +35,24 @@ export function Explanation({
   index: number;
   tolerance: number;
 }) {
+  if ("kind" in step)
+    return (
+      <BrentExplanation
+        step={step}
+        index={index}
+        status={status}
+        tolerance={tolerance}
+      />
+    );
+  if ("alpha" in step)
+    return (
+      <DampedExplanation
+        step={step}
+        index={index}
+        status={status}
+        tolerance={tolerance}
+      />
+    );
   if ("previousX" in step)
     return (
       <SecantExplanation

@@ -6,7 +6,7 @@ export function variables(
   trace: Calculation,
   index: number,
   tolerance: number,
-) {
+): Values {
   const current = trace.steps[index];
   if ("previousX" in current) {
     const { x, fx, previousX, previousFx, next } = current;
@@ -27,6 +27,13 @@ export function variables(
       step: index + 1,
       x,
       fx,
+      ...("alpha" in current
+        ? {
+            alpha: current.alpha ?? undefined,
+            full: current.full ?? undefined,
+            backtracks: current.backtracks,
+          }
+        : {}),
       dfx: dfx ?? undefined,
       next: next ?? undefined,
       dx: index ? x - trace.steps[index - 1].x : undefined,
@@ -42,13 +49,24 @@ export function variables(
     fa,
     fb,
     fx,
+    ...("kind" in current
+      ? {
+          bisected: Number(current.kind === "Bisection"),
+          iqi: Number(current.kind === "IQI"),
+        }
+      : {}),
     width: b - a,
     bound,
     tolerance,
   };
 }
 
-type Values = ReturnType<typeof variables>;
+type Values = {
+  step: number;
+  x: number;
+  fx: number;
+  tolerance: number;
+} & Partial<Record<Name, number>>;
 type Read = (now: Values, previous?: Values) => number | undefined;
 export const watched = [
   "a",
@@ -78,14 +96,27 @@ const secantWatched = [
   "dx",
   "tolerance",
 ] as const;
+const brentWatched = [...watched, "bisected", "iqi"] as const;
+const dampedWatched = [
+  ...newtonWatched,
+  "full",
+  "alpha",
+  "backtracks",
+] as const;
 export function variablesFor(frame: Values) {
+  if ("bisected" in frame) return brentWatched;
+  if ("alpha" in frame) return dampedWatched;
   return "xprev" in frame
     ? secantWatched
     : "dfx" in frame
       ? newtonWatched
       : watched;
 }
-type Name = keyof Values;
+type Name =
+  | "step"
+  | (typeof brentWatched)[number]
+  | (typeof dampedWatched)[number]
+  | (typeof secantWatched)[number];
 
 // A single comparison over recorded values. Never execute text as JavaScript.
 function operand(
