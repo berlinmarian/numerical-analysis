@@ -9,7 +9,7 @@ Choose [Newton Method for Systems](http://127.0.0.1:5173/methods/newton-system) 
 The thesis example uses `x^2 + y^2 - 5` and `exp(x) + y - 1` from (1, −1) with tolerance 1e-8. Newton takes five updates and Broyden takes seven with the initial Jacobian. Both reach approximately (1.083790491, −1.955862513). Choose Identity to investigate a different initial matrix.
 
 - Newton computes the Jacobian by forward-mode differentiation. Broyden uses a direct rank-one update. The table starts at k = 0. The step norm measures the move into the displayed point.
-- Convergence compares Euclidean residual norms on a logarithmic scale. Step tolerance indicates a small update with residual still above tolerance.
+- Convergence plots the selected method’s Euclidean residual norm on a logarithmic scale. The dashed line marks the tolerance. Use Compare results to inspect both methods’ final values. Step tolerance indicates a small update with residual still above tolerance.
 - **Zoom in** and **Zoom out** center on the selected point. **Follow point** adjusts the span to the incoming step, keeping the previous point in view. At high zoom, Δx and Δy are offsets from the printed center. **Reset view** restores the original bounds. Each window samples a fresh 96 × 96 grid. Narrow features can be missed and discontinuities can appear as contours. Inspect the residual to verify a solution.
 - **Step explanation** shows the residual vector, the linear solve for the outgoing step and the next estimate. At the last point it gives the stop reason.
 

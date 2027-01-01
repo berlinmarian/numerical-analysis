@@ -300,7 +300,7 @@ function Results({
   const { steps } = trace;
   const last = steps.length - 1,
     p = steps[index];
-  const [compare, toggle] = useState(false);
+  const [convergence, setConvergence] = useState(false);
   const [draft, setDraft] = useState<{ step: number; fields: SystemFields }>();
   function branch(step: number, retry = false) {
     select(step);
@@ -335,17 +335,22 @@ function Results({
         <div className="bar">
           <h2>
             <ChartSpline />
-            {compare ? "Convergence" : "Zero contours"}
+            {convergence ? "Convergence" : "Zero contours"}
           </h2>
-          <button className="examples" onClick={() => toggle(!compare)}>
-            {compare ? "Zero contours" : "Convergence"}
+          <button
+            className="examples"
+            onClick={() => setConvergence(!convergence)}
+          >
+            {convergence ? "Zero contours" : "Convergence"}
           </button>
         </div>
         <div className="system-body">
-          {compare && <Residuals data={data} current={p} index={index} />}
-          <div hidden={compare}>
+          {convergence && (
+            <Residuals steps={steps} tolerance={tolerance} index={index} />
+          )}
+          <div hidden={convergence}>
             <Contours
-              hidden={compare}
+              hidden={convergence}
               fields={fields}
               data={data}
               steps={steps}
@@ -441,7 +446,7 @@ function Results({
         method={selected}
         inspect={() => {
           select(last);
-          toggle(false);
+          setConvergence(false);
           document
             .querySelector(".system-graph")
             ?.scrollIntoView({ block: "nearest" });
@@ -561,21 +566,22 @@ function Results({
 }
 
 function Residuals({
-  data,
-  current,
+  steps,
+  tolerance,
   index,
 }: {
-  data: Result;
-  current: Point;
+  steps: Point[];
+  tolerance: number;
   index: number;
 }) {
-  const runs = [data.newton.steps, data.broyden.steps];
   const scale = logScale(
     400,
     320,
-    Math.max(...runs.map((run) => run.length)),
-    runs.flat().map((s) => s.residual),
+    steps.length,
+    steps.map((s) => s.residual),
+    tolerance,
   );
+  const current = steps[index];
   return (
     <div className="system-chart">
       <svg
@@ -587,18 +593,19 @@ function Residuals({
           ‖Fₖ‖₂
         </text>
         <LogGrid scale={scale} first={0} label="k" />
-        {runs.map((run, i) => (
-          <polyline
-            key={i}
-            points={run
-              .map((s, k) => scale.x(k) + "," + scale.y(s.residual))
-              .join(" ")}
-            fill="none"
-            stroke={i ? "#162d40" : "#008de1"}
-            strokeDasharray={i ? "6 3" : undefined}
-            strokeWidth="2"
-          />
-        ))}
+        <path
+          d={"M" + scale.left + " " + scale.y(tolerance) + "H" + scale.right}
+          stroke="#435567"
+          strokeDasharray="6 4"
+        />
+        <polyline
+          points={steps
+            .map((s, k) => scale.x(k) + "," + scale.y(s.residual))
+            .join(" ")}
+          fill="none"
+          stroke="#008de1"
+          strokeWidth="2"
+        />
         <circle
           className="system-point"
           cx={scale.x(index)}
@@ -607,7 +614,7 @@ function Residuals({
           fill="#ac4d0c"
         />
       </svg>
-      <b>━ Newton</b>　┅ Broyden
+      <b>━ ‖Fₖ‖₂</b>　┅ ε = {format(tolerance)}
     </div>
   );
 }

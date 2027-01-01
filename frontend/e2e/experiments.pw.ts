@@ -422,11 +422,22 @@ test("explores both nonlinear system traces", async ({ page }, info) => {
   await page.getByLabel("Next step", { exact: true }).click();
   await expect(page.getByRole("slider")).toHaveValue("1");
   await page.getByRole("button", { name: "Convergence" }).click();
-  await expect(page.getByLabel("Residual norms by iteration")).toBeVisible();
+  async function expectSingleCurve(count: number) {
+    const chart = page.getByLabel("Residual norms by iteration");
+    const curve = chart.locator("polyline");
+    await expect(curve).toHaveCount(1);
+    expect((await curve.getAttribute("points"))?.split(" ")).toHaveLength(
+      count,
+    );
+    await expect(chart.locator("..")).not.toContainText(/Newton|Broyden/);
+  }
+  await expectSingleCurve(6);
   await page.locator(".system-result").last().click();
   await expect(page).toHaveURL(/methods\/broyden$/);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(8);
+  await page.getByRole("button", { name: "Convergence" }).click();
+  await expectSingleCurve(8);
   await page.getByLabel("f(x, y) = 0").fill("x+y");
   await page.getByLabel("g(x, y) = 0").fill("2*x+2*y+1");
   await page.getByRole("button", { name: "Run experiment" }).click();
