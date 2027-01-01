@@ -370,7 +370,12 @@ test("animates the drawer and playback and honors reduced motion", async ({
     drawer.getByRole("region", { name: /Single Equations/ }).getByRole("link"),
   ).toHaveCount(5);
   await expect(drawer).toHaveAttribute("data-slide", "yes");
-  await expect(drawer.getByRole("link")).toHaveText([
+  await expect(
+    drawer.getByRole("region", { name: /Nonlinear Systems/ }).getByRole("link"),
+  ).toHaveText(["Broyden’s Method", "Newton Method for Systems"]);
+  await expect(
+    drawer.getByRole("region", { name: /Single Equations/ }).getByRole("link"),
+  ).toHaveText([
     "Bisection Method",
     "Brent’s Method",
     "Damped Newton Method",
@@ -397,4 +402,36 @@ test("animates the drawer and playback and honors reduced motion", async ({
   await expect(
     page.getByRole("heading", { name: "Brent’s Method" }),
   ).toBeVisible();
+});
+
+test("explores both nonlinear system traces", async ({ page }, info) => {
+  await page.goto("/");
+  await page.getByLabel("Open methods").click();
+  await page.getByRole("link", { name: "Newton Method for Systems" }).click();
+  await expect(page.locator(".system-result").first()).toContainText(
+    "5 iterations",
+  );
+  await expect(page.locator(".system-result").last()).toContainText(
+    "7 iterations",
+  );
+  await checkLayout(page);
+  await page.screenshot({
+    path: info.outputPath("systems.png"),
+    fullPage: true,
+  });
+  await page.getByLabel("Next step", { exact: true }).click();
+  await expect(page.getByRole("slider")).toHaveValue("1");
+  await page.getByRole("button", { name: "Convergence" }).click();
+  await expect(page.getByLabel("Residual norms by iteration")).toBeVisible();
+  await page.locator(".system-result").last().click();
+  await expect(page).toHaveURL(/methods\/broyden$/);
+  await page.reload();
+  await expect(page.locator("tbody tr")).toHaveCount(8);
+  await page.getByLabel("f(x, y) = 0").fill("x+y");
+  await page.getByLabel("g(x, y) = 0").fill("2*x+2*y+1");
+  await page.getByRole("button", { name: "Run experiment" }).click();
+  await expect(page.locator(".system-result").first()).toContainText(
+    "Singular Jacobian",
+  );
+  await checkLayout(page);
 });

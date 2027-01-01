@@ -1,5 +1,5 @@
 using System.Globalization;
-using Function = System.Func<NumericalAnalysis.Dual, NumericalAnalysis.Dual>;
+using Function = System.Func<(NumericalAnalysis.Dual X, NumericalAnalysis.Dual Y), NumericalAnalysis.Dual>;
 
 namespace NumericalAnalysis;
 
@@ -8,6 +8,7 @@ public sealed class Expression
 {
     private readonly string source;
     private int index;
+    private bool allowY;
 
     private Expression(string source) => this.source = source.ToLowerInvariant();
 
@@ -16,22 +17,28 @@ public sealed class Expression
     public static Func<double, double> Parse(string? source)
     {
         var evaluate = Compile(source).Evaluate;
-        return x => evaluate(x).Value;
+        return x => evaluate((x, 0)).Value;
     }
 
     public static Func<double, Dual> Differentiate(string? source)
     {
         var evaluate = Compile(source).Evaluate;
-        return x => evaluate(new Dual(x, 1));
+        return x => evaluate((new Dual(x, 1), 0));
     }
     public static string ToLatex(string? source) => Compile(source).Latex;
 
-    private static Term Compile(string? source)
+    public static Func<Dual, Dual, Dual> ParseSystem(string? source)
+    {
+        var evaluate = Compile(source, true).Evaluate;
+        return (x, y) => evaluate((x, y));
+    }
+
+    private static Term Compile(string? source, bool allowY = false)
     {
         if (string.IsNullOrWhiteSpace(source) || source.Length > 160)
             throw new ArgumentException("Enter a function of x with at most 160 characters.");
 
-        var parser = new Expression(source);
+        var parser = new Expression(source) { allowY = allowY };
         var function = parser.Sum();
         if (parser.Current != '\0' || parser.index != source.Length)
             throw parser.Error("Expected an operator. Use * for multiplication.");
@@ -120,10 +127,11 @@ public sealed class Expression
         {
             while (index < source.Length && char.IsAsciiLetter(source[index])) index++;
             var name = source[start..index];
-            if (name == "x") return new(x => x, "x");
+            if (name == "x") return new(x => x.X, "x");
+            if (name == "y" && allowY) return new(x => x.Y, "y");
             if (name == "pi") return new(_ => Math.PI, @"\pi");
             if (name == "e") return new(_ => Math.E, "e");
-            Function operation = name switch
+            Func<Dual, Dual> operation = name switch
             {
                 "sin" => Dual.Sin, "cos" => Dual.Cos, "tan" => Dual.Tan,
                 "ln" or "log" => Dual.Log, "exp" => Dual.Exp,

@@ -1,17 +1,15 @@
+import { Navigation, systemNames } from "./Navigation";
+import { Systems } from "./Systems";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight,
   BookOpen,
   Bug,
   Circle,
-  Check,
   ChevronDown,
   CircleAlert,
   CircleCheck,
   CircleHelp,
   Download,
-  List,
-  Menu,
   Play,
   RotateCcw,
   SlidersHorizontal,
@@ -228,6 +226,12 @@ function Results({
 
 export function App() {
   const path = location.pathname.replace(/\/$/, "");
+  const system = (
+    Object.keys(systemNames) as (keyof typeof systemNames)[]
+  ).find((slug) => path === "/methods/" + slug);
+  return system ? <Systems method={system} /> : <SingleEquation path={path} />;
+}
+function SingleEquation({ path }: { path: string }) {
   const method =
     (Object.keys(methods) as Method[]).find(
       (slug) => path === "/methods/" + slug,
@@ -253,7 +257,7 @@ export function App() {
   const [open, setOpen] = useState(false);
   const guide = useRef<HTMLDialogElement>(null);
   const debuggerButton = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDialogElement>(null);
+
   const picker = useRef<HTMLDivElement>(null);
   const request = useRef(0);
 
@@ -331,26 +335,7 @@ export function App() {
 
   return (
     <>
-      <header>
-        <nav>
-          <button
-            aria-label="Open methods"
-            title="Methods"
-            onClick={() => menu.current?.showModal()}
-          >
-            <Menu />
-          </button>
-          <img width="33" height="33" src="/mark.svg" alt="" />
-          <span>Numerical Analysis</span>
-          <a
-            href="https://github.com/berlinmarian/numerical-analysis"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub <ArrowUpRight />
-          </a>
-        </nav>
-      </header>
+      <Navigation method={method} />
       <main>
         <div className="heading">
           <div>
@@ -524,47 +509,6 @@ export function App() {
           </>
         )}
       </main>
-      <dialog
-        className="drawer"
-        ref={menu}
-        aria-label="Methods"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) menu.current?.close();
-        }}
-      >
-        <div>
-          <div className="bar">
-            <h2>
-              <List />
-              Methods
-            </h2>
-            <button aria-label="Close" onClick={() => menu.current?.close()}>
-              <X />
-            </button>
-          </div>
-          <section aria-labelledby="single-equations">
-            <h3 id="single-equations">
-              Single Equations <span>f(x) = 0</span>
-            </h3>
-            {Object.entries(methods).map(([slug, name]) => (
-              <a
-                key={slug}
-                aria-current={slug === method ? "page" : undefined}
-                href={"/methods/" + slug}
-                onClick={(e) => {
-                  if (slug !== method) return;
-                  e.preventDefault();
-                  history.replaceState(null, "", "/methods/" + slug);
-                  menu.current?.close();
-                }}
-              >
-                {name}
-                {slug === method && <Check />}
-              </a>
-            ))}
-          </section>
-        </div>
-      </dialog>
       <dialog ref={guide} aria-label="Method guide">
         <div className="bar">
           <h2>

@@ -2,6 +2,16 @@
 
 Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped Newton Method**, **Newton-Raphson Method** and **Secant Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
+## Nonlinear Systems
+
+Choose [Newton Method for Systems](http://127.0.0.1:5173/methods/newton-system) or [Broyden’s Method](http://127.0.0.1:5173/methods/broyden). Enter the left sides of two equations in x and y, each equal to zero. Use explicit multiplication. Run once to calculate both traces, then select a result row to inspect that method.
+
+The thesis example uses `x^2 + y^2 - 5` and `exp(x) + y - 1` from (1, −1) with tolerance 1e-8. Newton takes five updates and Broyden takes seven with the initial Jacobian. Both reach approximately (1.083790491, −1.955862513). Choose Identity to investigate a different initial matrix.
+
+- Newton computes the Jacobian by forward-mode differentiation. Broyden uses a direct rank-one update. The table starts at k = 0. The step norm measures the move into the displayed point.
+- Convergence compares Euclidean residual norms on a logarithmic scale. Step tolerance indicates a small update with residual still above tolerance.
+- Zero contours are linear approximations on a fixed grid around the start and converged solutions. Narrow features can be missed and discontinuities can appear as contours. Inspect the residual to verify a solution.
+
 ## Inspect Bisection Method
 
 1. Type a function to see its KaTeX preview. The C# expression parser supplies both the preview and the evaluator.
@@ -115,8 +125,8 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 
 ## Development
 
-- `backend/Core` contains the expression parser, automatic differentiation and all five solvers. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Core` contains the expression parser, automatic differentiation and all seven solvers. It has no web dependencies.
+- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/systems for both 2×2 traces and contours, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh
@@ -138,7 +148,7 @@ npm --prefix frontend run build:local
 dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
 ```
 
-ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All five method URLs support direct navigation and reload. `GET /health` returns a JSON status. The seven API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All seven method URLs support direct navigation and reload. `GET /health` returns a JSON status. The eight API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
 
 The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
 
