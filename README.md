@@ -10,7 +10,17 @@ The thesis example uses `x^2 + y^2 - 5` and `exp(x) + y - 1` from (1, −1) with
 
 - Newton computes the Jacobian by forward-mode differentiation. Broyden uses a direct rank-one update. The table starts at k = 0. The step norm measures the move into the displayed point.
 - Convergence compares Euclidean residual norms on a logarithmic scale. Step tolerance indicates a small update with residual still above tolerance.
-- Zero contours are linear approximations on a fixed grid around the start and converged solutions. Narrow features can be missed and discontinuities can appear as contours. Inspect the residual to verify a solution.
+- **Zoom in** and **Zoom out** center on the selected point. **Follow point** adjusts the span to the incoming step, keeping the previous point in view. At high zoom, Δx and Δy are offsets from the printed center. **Reset view** restores the original bounds. Each window samples a fresh 96 × 96 grid. Narrow features can be missed and discontinuities can appear as contours. Inspect the residual to verify a solution.
+- **Step explanation** shows the residual vector, the linear solve for the outgoing step and the next estimate. At the last point it gives the stop reason.
+
+### Debug a system and branch from a step
+
+1. In the Newton thesis example, open **Debugger** and add `residual <= tolerance`. **Next breakpoint** jumps to step 5. Pin step 1 in the table and restart playback to pause there.
+2. Inspect `x`, `y`, `f`, `g`, `residual`, `dx`, `dy`, `norm`, `det` and `m11` through `m22`. The displacement and its norm describe the incoming step. Matrix entries refer to the Jacobian or Broyden approximation. A small determinant depends on scale and is not a singularity test.
+3. Use **Branch from step 1** to try Broyden with the exact recorded coordinates. Both methods run from the edited start. Broyden initializes a new matrix at that point. Earlier updates belong to the source run.
+4. **Saved branches** compares the remaining source steps with each branch. Select either end of the row to inspect that run. Breakpoints stay with their trace. Reopen **Debugger** to use them. Branches live in page memory until you replace the experiment or leave the page.
+
+For a singular example, enter `x^2 - 1` and `y` from (0, −1). The first column of the Jacobian vanishes. The first linearized equation requires 0 = 1, so no update satisfies both rows. **Prepare retry** opens a branch. Enter x₀ = 2 and run it to compare. A singular linearization alone does not establish whether the nonlinear system has a solution.
 
 ## Inspect Bisection Method
 
@@ -70,10 +80,10 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 
 - Click a circle in **Iteration history** to pin a step. Filled circles mark pins. Highlighted step numbers show all active stops.
 - Enter one comparison using `<`, `<=`, `==`, `!=`, `>=` or `>`. Compare a variable to a number or another variable, for example `width < 1e-3` or `bound <= tolerance`.
-- Both methods expose `step`, `x`, `fx` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with missing values are false.
+- Single-equation methods expose `step`, `x`, `fx` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with missing values are false.
 - Bisection adds `a`, `b`, `fa`, `fb`, `width` and `bound`. Newton-Raphson adds `dfx` (slope), `dx` (change from the previous x) and `next` (accepted next x). Try `abs(dx) > 0.1` in the default Newton-Raphson example to stop at step 2.
 - Secant adds `xprev`, `fprev`, `dx` and `next`. The first two refer to the older point in the current pair. `prev.fx` reads the preceding row. Try `xprev == 2` in the default Secant example.
-- A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. Recalculating reuses them. **Reset** clears them.
+- A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. For single equations, recalculating reuses them and **Reset** clears them.
 
 ## Branch and compare experiments
 
@@ -126,7 +136,7 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 ## Development
 
 - `backend/Core` contains the expression parser, automatic differentiation and all seven solvers. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/systems for both 2×2 traces and contours, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Api` exposes POST /api/bisection, POST /api/brent, POST /api/damped-newton, POST /api/newton-raphson and POST /api/secant for traces, POST /api/systems for both 2×2 traces and contours, POST /api/systems/contours for resampling, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh
@@ -148,7 +158,7 @@ npm --prefix frontend run build:local
 dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
 ```
 
-ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All seven method URLs support direct navigation and reload. `GET /health` returns a JSON status. The eight API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All seven method URLs support direct navigation and reload. `GET /health` returns a JSON status. The nine API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
 
 The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
 

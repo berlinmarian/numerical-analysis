@@ -14,6 +14,7 @@ import type { Playback } from "./usePlayback";
 
 function BreakpointEditor({ playback }: { playback: Playback }) {
   const { rules, updateRules, breakpoints, index, select, frames } = playback;
+  const system = "residual" in frames[0];
   const newton = "dfx" in frames[0];
   const secant = "xprev" in frames[0];
   const [draft, setDraft] = useState("");
@@ -24,7 +25,9 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
     const condition = draft.trim().toLowerCase();
     if (!parseCondition(condition, variablesFor(frames[0]))) {
       setError(
-        "Enter one comparison, for example step == 4 or abs(fx) < 0.01.",
+        system
+          ? "Enter one comparison, for example residual < 0.01."
+          : "Enter one comparison, for example step == 4 or abs(fx) < 0.01.",
       );
       return;
     }
@@ -87,14 +90,23 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
       </form>
       {error && <div role="alert">{error}</div>}
       <div className="presets">
-        {[
-          "step == 4",
-          ...("bisected" in frames[0] ? ["bisected == 1", "iqi == 1"] : []),
-          ...("alpha" in frames[0] ? ["alpha < 1", "backtracks > 0"] : []),
-          newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
-          ...(newton ? ["abs(dx) > 10"] : secant ? ["abs(dx) < 0.01"] : []),
-          "abs(fx) > abs(prev.fx)",
-        ].map((example) => (
+        {(system
+          ? [
+              "step == 2",
+              "residual <= tolerance",
+              "residual > prev.residual",
+              "abs(det) < 1e-6",
+              "norm < 0.01",
+            ]
+          : [
+              "step == 4",
+              ...("bisected" in frames[0] ? ["bisected == 1", "iqi == 1"] : []),
+              ...("alpha" in frames[0] ? ["alpha < 1", "backtracks > 0"] : []),
+              newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
+              ...(newton ? ["abs(dx) > 10"] : secant ? ["abs(dx) < 0.01"] : []),
+              "abs(fx) > abs(prev.fx)",
+            ]
+        ).map((example) => (
           <button
             key={example}
             onClick={() => {
@@ -111,6 +123,8 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
         Playback pauses when a condition becomes true. Use a variable, a
         comparison and a number or variable. Prefix a variable with{" "}
         <code>prev.</code> for the previous step.{" "}
+        {system &&
+          "Step 0 is the start. dx, dy and norm describe the incoming step. det and m11 through m22 refer to the displayed matrix."}
         {secant &&
           "Use xprev and fprev for the first point of this pair. dx is x − xprev."}
         {newton &&

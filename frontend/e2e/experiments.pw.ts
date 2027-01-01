@@ -435,3 +435,94 @@ test("explores both nonlinear system traces", async ({ page }, info) => {
   );
   await checkLayout(page);
 });
+
+test("resamples contours, follows iterates and debugs a system branch", async ({
+  page,
+}, info) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/methods/newton-system");
+  await button("Zoom in").click();
+  await expect(page.locator(".system-span")).toHaveText("Span 2");
+  await button("Zoom out").click();
+  await expect(page.locator(".system-span")).toHaveText("Span 4");
+  await button("Follow point").click();
+  await button("Show step 5").click();
+  await expect(page.getByText(/Offsets from/)).toBeVisible();
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "Stop · Converged",
+  );
+  await button("Reset view").click();
+  await expect(page.getByText(/Offsets from/)).toHaveCount(0);
+  await button("Show step 0").click();
+  await button("Debugger").click();
+  await button("residual <= tolerance").click();
+  await button("Add breakpoint").click();
+  await button("Next breakpoint").click();
+  await expect(page.locator(".debug-status")).toContainText(
+    "Breakpoint hit · Step 5",
+  );
+  await button("Breakpoint at step 1").click();
+  await button("Restart").click();
+  await button("Continue").click();
+  await expect(page.locator(".debug-status")).toContainText(
+    "Breakpoint hit · Step 1",
+  );
+  await expect(page.getByLabel("Step explanation")).toContainText("Jₖ s");
+  await checkLayout(page);
+  await button("Branch from step 1").click();
+  const form = page.getByRole("form", { name: "Branch parameters" });
+  const exactX = await page
+    .locator("tbody tr")
+    .nth(1)
+    .locator("td")
+    .nth(2)
+    .getAttribute("title");
+  await expect(form.getByLabel("Branch x₀")).toHaveValue(exactX!);
+  await form.getByLabel("Branch method").selectOption("broyden");
+  await form.getByLabel("Branch tolerance").fill("0,000001");
+  await button("Run branch").click();
+  await expect(page).toHaveURL(/methods\/broyden$/);
+  await button("Next step").click();
+  await expect(page.getByLabel("Step explanation")).toContainText("rank-one");
+  await checkLayout(page);
+  await page.screenshot({
+    path: info.outputPath("branch.png"),
+    fullPage: true,
+  });
+  await button("Back to original").click();
+  await expect(page.getByRole("slider")).toHaveValue("1");
+  await expect(page.getByLabel("Starting y₀")).toHaveValue("-1");
+  await button("Debugger").click();
+  await expect(button("Breakpoint at step 1")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button("Branch #1 · Broyden").click();
+  await expect(page.getByLabel("Tolerance (ε)")).toHaveValue("0,000001");
+});
+
+test("diagnoses a singular linearization and restarts at an editable point", async ({
+  page,
+}) => {
+  await page.goto("/methods/newton-system");
+  await page.getByLabel("f(x, y) = 0").fill("x^2 - 1");
+  await page.getByLabel("g(x, y) = 0").fill("y");
+  await page.getByLabel("Starting x₀").fill("0");
+  await page.getByRole("button", { name: "Run experiment" }).click();
+  const issue = page.getByLabel("Failure diagnosis");
+  await expect(issue).toContainText("zero first column");
+  await expect(issue).toContainText("conflict");
+  await issue.getByText("Prepare retry").click();
+  await page.getByLabel("Branch x₀").fill("2");
+  await page.getByRole("button", { name: "Run branch" }).click();
+  await expect(
+    page.getByRole("button", { name: "Back to original" }),
+  ).toBeVisible();
+  await expect(page.locator(".system-result").first()).toContainText(
+    "Converged",
+  );
+  await page.getByText("Back to original").click();
+  await expect(issue).toBeVisible();
+  await checkLayout(page);
+});

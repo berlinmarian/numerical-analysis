@@ -61,10 +61,9 @@ export function variables(
   };
 }
 
-type Values = {
+export type Values = {
   step: number;
   x: number;
-  fx: number;
   tolerance: number;
 } & Partial<Record<Name, number>>;
 type Read = (now: Values, previous?: Values) => number | undefined;
@@ -103,7 +102,24 @@ const dampedWatched = [
   "alpha",
   "backtracks",
 ] as const;
+const systemWatched = [
+  "x",
+  "y",
+  "f",
+  "g",
+  "residual",
+  "dx",
+  "dy",
+  "norm",
+  "det",
+  "m11",
+  "m12",
+  "m21",
+  "m22",
+  "tolerance",
+] as const;
 export function variablesFor(frame: Values) {
+  if ("residual" in frame) return systemWatched;
   if ("bisected" in frame) return brentWatched;
   if ("alpha" in frame) return dampedWatched;
   return "xprev" in frame
@@ -114,6 +130,7 @@ export function variablesFor(frame: Values) {
 }
 type Name =
   | "step"
+  | (typeof systemWatched)[number]
   | (typeof brentWatched)[number]
   | (typeof dampedWatched)[number]
   | (typeof secantWatched)[number];

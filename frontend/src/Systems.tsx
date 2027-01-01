@@ -1,8 +1,12 @@
+import type { Breakpoint } from "./breakpoints";
 import { logScale, LogGrid } from "./LogGrid";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   Play,
   Pause,
+  Bug,
+  Circle,
+  GitBranch,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
@@ -11,38 +15,26 @@ import {
   Download,
 } from "lucide-react";
 import { Navigation, systemNames } from "./Navigation";
-import { post, format } from "./model";
+import { format } from "./model";
 import "./systems.css";
 
-type Point = {
-  x: number;
-  y: number;
-  f: number;
-  g: number;
-  residual: number;
-  stepNorm: number | null;
-  matrix: number[] | null;
-};
-type Trace = { status: string; steps: Point[] };
-type Result = {
-  newton: Trace;
-  broyden: Trace;
-  left: number;
-  bottom: number;
-  size: number;
-  first: number[][];
-  second: number[][];
-};
-type Method = keyof typeof systemNames;
-const defaults = {
-  f: "x^2 + y^2 - 5",
-  g: "exp(x) + y - 1",
-  x0: "1",
-  y0: "-1",
-  tolerance: "1e-8",
-  limit: "100",
-  identity: false,
-};
+import { SystemDiagnosis, SystemSteps } from "./SystemSteps";
+import { SystemEditor, SystemRuns, runLabel } from "./SystemBranches";
+import { Contours } from "./SystemContours";
+import { Debugger } from "./Debugger";
+import { useFramePlayback } from "./usePlayback";
+import {
+  numberField,
+  type SystemBranch,
+  defaults,
+  solveSystem,
+  systemFrames,
+  type SystemFields,
+  type Method,
+  type Trace,
+  type Result,
+  type Point,
+} from "./systemModel";
 const labels = {
   f: "f(x, y) = 0",
   g: "g(x, y) = 0",
@@ -58,25 +50,20 @@ export function Systems({ method }: { method: Method }) {
   const [data, setData] = useState<Result>();
   const [error, setError] = useState("");
   const [selected, choose] = useState(method);
+  const [branches, saveBranches] = useState<SystemBranch[]>([]);
+  const [active, setActive] = useState(0);
+  const [initialStep, startAt] = useState(0);
+  const [visit, revisit] = useState(0);
+  const savedRules = useRef(new WeakMap<Trace, Breakpoint[]>()).current;
+  const current = active ? branches[active - 1] : undefined;
+  const result = current?.data ?? data;
+  const params = current?.fields ?? input;
+
   useEffect(() => {
     const controller = new AbortController();
     setData(undefined);
     setError("");
-    const params = { ...input };
-    const numbers = Object.fromEntries(
-      (["x0", "y0", "limit", "tolerance"] as const).map((k) => [
-        k,
-        Number(input[k].trim().replace(",", ".")),
-      ]),
-    );
-    if (
-      Object.values(numbers).some((n) => !Number.isFinite(n)) ||
-      !Number.isInteger(numbers.limit)
-    ) {
-      setError("Use finite numbers and an integer iteration limit.");
-      return;
-    }
-    post<Result>("systems", { ...params, ...numbers }, controller.signal)
+    solveSystem(input, controller.signal)
       .then((r) => {
         if (!controller.signal.aborted) setData(r);
       })
@@ -86,9 +73,45 @@ export function Systems({ method }: { method: Method }) {
     return () => controller.abort();
   }, [input]);
   useEffect(() => {
+    if (!branches.length) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [branches.length]);
+
+  function start(next: SystemFields) {
+    if (
+      branches.length &&
+      !confirm("Discard saved branches and start a new experiment?")
+    )
+      return;
+    saveBranches([]);
+    setActive(0);
+    startAt(0);
+    setFields(next);
+    setInput({ ...next });
+  }
+  function changeMethod(m: Method) {
+    choose(m);
+    history.replaceState(null, "", "/methods/" + m);
+  }
+  function open(run: number, m: Method, step: number, all = branches) {
+    revisit((n) => n + 1);
+    setActive(run);
+    setFields(run ? all[run - 1].fields : input);
+    changeMethod(m);
+    startAt(step);
+    document
+      .querySelector(".system-graph")
+      ?.scrollIntoView({ block: "nearest" });
+  }
+  useEffect(() => {
     document.title = systemNames[selected] + " · Numerical Analysis";
   }, [selected]);
-  const trace = selected === "broyden" ? data?.broyden : data?.newton;
+  const trace = selected === "broyden" ? result?.broyden : result?.newton;
   return (
     <>
       <Navigation method={selected} />
@@ -98,13 +121,32 @@ export function Systems({ method }: { method: Method }) {
             <div className="category">Nonlinear Systems</div>
             <h1>{systemNames[selected]}</h1>
           </div>
+          {branches.length > 0 && (
+            <div className="heading-tools">
+              <strong>{runLabel(active)}</strong>
+              {current && (
+                <button
+                  className="outline"
+                  onClick={() =>
+                    open(
+                      current.source.run,
+                      current.source.method,
+                      current.source.step,
+                    )
+                  }
+                >
+                  {current.source.run ? "Back to parent" : "Back to original"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="work">
           <form
             className="panel"
             onSubmit={(e) => {
               e.preventDefault();
-              setInput({ ...fields });
+              start(fields);
             }}
           >
             <div className="bar">
@@ -116,8 +158,7 @@ export function Systems({ method }: { method: Method }) {
                 type="button"
                 className="examples"
                 onClick={() => {
-                  setFields(defaults);
-                  setInput({ ...defaults });
+                  start(defaults);
                 }}
               >
                 Thesis example
@@ -167,24 +208,44 @@ export function Systems({ method }: { method: Method }) {
           </form>
           {error ? (
             <p role="alert">{error}</p>
-          ) : trace && data ? (
+          ) : trace && data && result ? (
             <Results
-              key={selected + JSON.stringify(input)}
-              data={data}
+              key={visit + ":" + selected}
+              savedRules={savedRules}
+              data={result}
+              fields={params}
+              active={active}
+              initialStep={initialStep}
               trace={trace}
               selected={selected}
               choose={(m) => {
-                choose(m);
-                history.replaceState(null, "", "/methods/" + m);
+                if (m !== selected) {
+                  startAt(0);
+                  changeMethod(m);
+                }
+              }}
+              save={(branch) => {
+                const all = [...branches, branch];
+                saveBranches(all);
+                open(all.length, branch.method, 0, all);
               }}
             />
           ) : (
             <p>Calculating…</p>
           )}
+          {data && (
+            <SystemRuns
+              original={{ fields: input, data }}
+              branches={branches}
+              current={active}
+              open={open}
+            />
+          )}
         </div>
         {Object.keys(fields).some(
           (k) =>
-            fields[k as keyof typeof fields] !== input[k as keyof typeof input],
+            fields[k as keyof typeof fields] !==
+            params[k as keyof typeof params],
         ) && (
           <p role="status">
             Inputs changed. Run the experiment to update both methods.
@@ -197,34 +258,71 @@ export function Systems({ method }: { method: Method }) {
 
 function Results({
   data,
+  fields,
+  active,
+  initialStep,
+  savedRules,
+  save,
   trace,
   selected,
   choose,
 }: {
   data: Result;
+  fields: SystemFields;
+  active: number;
+  initialStep: number;
+  savedRules: WeakMap<Trace, Breakpoint[]>;
+  save: (branch: SystemBranch) => void;
   trace: Trace;
   selected: Method;
   choose: (m: Method) => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const [playing, play] = useState(false);
-  const { steps } = trace;
-  const last = steps.length - 1;
-  const [compare, toggle] = useState(false);
-  const p = steps[index];
-  function select(i: number) {
-    play(false);
-    setIndex(i);
-  }
+  const tolerance = numberField(fields.tolerance);
+  const frames = useMemo(
+    () => systemFrames(trace, tolerance),
+    [trace, tolerance],
+  );
+  const playback = useFramePlayback(frames, initialStep, savedRules.get(trace));
   useEffect(() => {
-    if (!playing) return;
-    if (index === last) {
-      play(false);
-      return;
-    }
-    const timer = setTimeout(() => setIndex(index + 1), 750);
-    return () => clearTimeout(timer);
-  }, [playing, index, last]);
+    savedRules.set(trace, playback.rules);
+  }, [savedRules, trace, playback.rules]);
+  const {
+    index,
+    playing,
+    select,
+    togglePlay,
+    toggleDebugger,
+    open: debug,
+    rules,
+    stops,
+    toggleStep,
+  } = playback;
+  const { steps } = trace;
+  const last = steps.length - 1,
+    p = steps[index];
+  const [compare, toggle] = useState(false);
+  const [draft, setDraft] = useState<{ step: number; fields: SystemFields }>();
+  function branch(step: number, retry = false) {
+    select(step);
+    const point = steps[step];
+    const singular = retry && !!trace.failure;
+    setDraft({
+      step,
+      fields: {
+        ...fields,
+        x0: singular && selected === "newton-system" ? "" : String(point.x),
+        y0: String(point.y),
+        identity:
+          singular && selected === "broyden"
+            ? !fields.identity
+            : fields.identity,
+        limit:
+          retry && trace.status === "Iteration limit"
+            ? String(Math.min(500, Number(fields.limit) * 2))
+            : fields.limit,
+      },
+    });
+  }
   const csv = [
     "k,x,y,f,g,residual,step_norm",
     ...steps.map((s, i) =>
@@ -244,11 +342,16 @@ function Results({
           </button>
         </div>
         <div className="system-body">
-          {compare ? (
-            <Residuals data={data} current={p} index={index} />
-          ) : (
-            <Contours data={data} steps={steps} index={index} />
-          )}
+          {compare && <Residuals data={data} current={p} index={index} />}
+          <div hidden={compare}>
+            <Contours
+              hidden={compare}
+              fields={fields}
+              data={data}
+              steps={steps}
+              index={index}
+            />
+          </div>
           <div className="system-detail">
             <strong>Current estimate</strong>
             <p>
@@ -286,10 +389,7 @@ function Results({
           <button
             aria-label={playing ? "Pause" : "Play"}
             disabled={!last}
-            onClick={() => {
-              if (index === last) setIndex(0);
-              play(!playing);
-            }}
+            onClick={togglePlay}
           >
             {playing ? <Pause /> : <Play />}
           </button>
@@ -314,6 +414,51 @@ function Results({
           </span>
         </div>
       </section>
+      <div className="system-wide system-actions heading-tools">
+        <button
+          className="outline"
+          aria-expanded={debug}
+          onClick={toggleDebugger}
+        >
+          <Bug />
+          Debugger
+        </button>
+        <button className="outline" onClick={() => branch(index)}>
+          <GitBranch />
+          Branch from step {index}
+        </button>
+      </div>
+      {debug && <Debugger playback={playback} onClose={toggleDebugger} />}
+      <SystemSteps
+        trace={trace}
+        method={selected}
+        index={index}
+        tolerance={tolerance}
+        identity={fields.identity}
+      />
+      <SystemDiagnosis
+        trace={trace}
+        method={selected}
+        inspect={() => {
+          select(last);
+          toggle(false);
+          document
+            .querySelector(".system-graph")
+            ?.scrollIntoView({ block: "nearest" });
+        }}
+        retry={() => branch(last, true)}
+      />
+      {draft && (
+        <div className="system-wide branches">
+          <SystemEditor
+            key={draft.step + JSON.stringify(draft.fields)}
+            fields={draft.fields}
+            source={{ run: active, step: draft.step, method: selected }}
+            onClose={() => setDraft(undefined)}
+            save={save}
+          />
+        </div>
+      )}
       <section className="system-wide panel">
         <div className="bar">
           <h2>Compare results</h2>
@@ -329,7 +474,11 @@ function Results({
               onClick={() => choose(m)}
             >
               <b>{m === "broyden" ? "Broyden" : "Newton"}</b>
-              <span>{run.status}</span>
+              <span>
+                {m === "broyden" && run.failure
+                  ? "Singular approximation"
+                  : run.status}
+              </span>
               <span>{run.steps.length - 1} iterations</span>
               <span>
                 ({format(end.x, 10)}, {format(end.y, 10)})
@@ -359,9 +508,10 @@ function Results({
           </a>
         </div>
         <div className="scroll">
-          <table>
+          <table className={debug ? "debug-table" : ""}>
             <thead>
               <tr>
+                {debug && <th>Break</th>}
                 {["k", "x", "y", "f", "g", "‖F‖₂", "‖Δx‖₂"].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
@@ -371,9 +521,27 @@ function Results({
               {steps.map((s, i) => (
                 <tr
                   key={i}
+                  data-stop={debug && stops.has(i) ? true : undefined}
                   aria-current={i === index}
                   onClick={() => select(i)}
                 >
+                  {debug && (
+                    <td>
+                      <button
+                        aria-label={"Breakpoint at step " + i}
+                        aria-pressed={rules.some(
+                          (rule) =>
+                            rule.enabled && rule.condition === "step == " + i,
+                        )}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleStep(i);
+                        }}
+                      >
+                        <Circle />
+                      </button>
+                    </td>
+                  )}
                   <td>
                     <button aria-label={"Show step " + i}>{i}</button>
                   </td>
@@ -389,114 +557,6 @@ function Results({
         </div>
       </section>
     </>
-  );
-}
-
-function Contours({
-  data,
-  steps,
-  index,
-}: {
-  data: Result;
-  steps: Point[];
-  index: number;
-}) {
-  const { left, bottom, size } = data;
-  const x = (p: Point) => (320 * (p.x - left)) / size;
-  const y = (p: Point) => 320 * (1 - (p.y - bottom) / size);
-  const paths = useMemo(
-    () =>
-      [data.first, data.second].map((lines) =>
-        lines
-          .map(
-            ([a, b, c, d]) =>
-              "M" +
-              320 * a +
-              " " +
-              320 * (1 - b) +
-              "L" +
-              320 * c +
-              " " +
-              320 * (1 - d),
-          )
-          .join(""),
-      ),
-    [data],
-  );
-  const p = steps[index];
-  const outside = x(p) < 0 || x(p) > 320 || y(p) < 0 || y(p) > 320;
-  return (
-    <div className="system-chart">
-      <svg
-        role="img"
-        aria-label="Zero contours and iteration path"
-        viewBox="-68 -14 420 371"
-      >
-        {[0, 1, 2, 3, 4].map((i) => (
-          <g key={i}>
-            <path
-              stroke="#d6e3ed"
-              d={"M0 " + 80 * i + "h320M" + 80 * i + " 0v320"}
-            />
-            <text x={80 * i} y="340" textAnchor="middle">
-              {format(left + (i * size) / 4, 4)}
-            </text>
-            <text x="-6" y={324 - 80 * i} textAnchor="end">
-              {format(bottom + (i * size) / 4, 4)}
-            </text>
-          </g>
-        ))}
-        <text x="334" y="320">
-          x
-        </text>
-        <text y="-4">y</text>
-        <svg width="320" height="320" overflow="hidden">
-          {paths.map((d, i) => (
-            <path
-              key={i}
-              d={d}
-              fill="none"
-              stroke={i ? "#162d40" : "#008de1"}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          ))}
-          <polyline
-            points={steps
-              .slice(0, index + 1)
-              .map((s) => x(s) + "," + y(s))
-              .join(" ")}
-            fill="none"
-            stroke="#ac4d0c"
-            strokeWidth="1.7"
-            strokeDasharray="4 3"
-          />
-          {steps.slice(0, index).map((s, i) => (
-            <circle
-              key={i}
-              cx={x(s)}
-              cy={y(s)}
-              r="3"
-              stroke="#ac4d0c"
-              fill="white"
-            />
-          ))}
-          <circle
-            className="system-point"
-            cx={x(p)}
-            cy={y(p)}
-            r="5"
-            fill="#ac4d0c"
-            stroke="white"
-            strokeWidth="1.5"
-          />
-        </svg>
-      </svg>
-      <div>
-        <b>━ f = 0</b>　━ g = 0　<span>● Estimate</span>
-      </div>
-      {outside && <small>Point outside plot</small>}
-    </div>
   );
 }
 

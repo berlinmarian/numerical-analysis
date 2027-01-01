@@ -33,4 +33,27 @@ public class SystemsTests
         Assert.Throws<ArgumentException>(() => Expression.Parse("x+y"));
         Assert.Throws<ArgumentException>(() => Systems.Run(Thesis with { F = "log(y)" }));
     }
+
+    [Theory]
+    [InlineData("x+y", "2*x+2*y+1", "zero second pivot", false)]
+    [InlineData("x+y+1", "2*x+2*y+2", "zero second pivot", true)]
+    [InlineData("y", "2*y", "zero first column", true)]
+    [InlineData("1", "2", "zero matrix", false)]
+    public void ExplainsTheFailedLinearSolve(string f, string g, string cause, bool consistent)
+    {
+        var trace = Systems.Run(Thesis with { F = f, G = g }).Newton;
+        Assert.Equal(new SingularSolve(cause, consistent), trace.Failure);
+    }
+
+    [Fact]
+    public void SamplesOnlyTheSelectedWindow()
+    {
+        var view = new SystemView("x-3", "y+2", 2.99, -2.01, 0.02);
+        var lines = Systems.Sample(view);
+        Assert.NotEmpty(lines.First);
+        Assert.NotEmpty(lines.Second);
+        Assert.All(lines.First, segment => Assert.Equal(0.5, segment[0], 9));
+        Assert.Empty(Systems.Sample(view with { Left = 4 }).First);
+        Assert.Throws<ArgumentException>(() => Systems.Sample(view with { Size = 0 }));
+    }
 }

@@ -56,6 +56,7 @@ api.MapPost("/damped-newton", (DampedExperiment input) => Solve(() => DampedNewt
 api.MapPost("/newton-raphson", (NewtonExperiment input) => Solve(() => NewtonRaphson.Run(input)));
 api.MapPost("/secant", (SecantExperiment input) => Solve(() => Secant.Run(input)));
 
+api.MapPost("/systems/contours", (SystemView view) => Solve(() => Systems.Sample(view)));
 api.MapPost("/systems", (SystemInput input) => Solve(() => Systems.Run(input)));
 
 api.MapPost("/preview", (Preview input) =>

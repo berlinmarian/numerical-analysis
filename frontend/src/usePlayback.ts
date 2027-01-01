@@ -1,16 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { stopsFor, variables, type Breakpoint } from "./breakpoints";
+import {
+  stopsFor,
+  variables,
+  type Breakpoint,
+  type Values,
+} from "./breakpoints";
 import type { Calculation } from "./model";
 
 export function usePlayback(trace: Calculation | undefined, tolerance: number) {
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [rules, setRules] = useState<Breakpoint[]>([]);
   const frames = useMemo(
     () => trace?.steps.map((_, i) => variables(trace, i, tolerance)) ?? [],
     [trace, tolerance],
   );
+  return useFramePlayback(frames);
+}
+
+export function useFramePlayback(
+  frames: Values[],
+  initialStep = 0,
+  initialRules: Breakpoint[] = [],
+) {
+  const [index, setIndex] = useState(initialStep);
+  const [playing, setPlaying] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [rules, setRules] = useState<Breakpoint[]>(initialRules);
   const breakpoints = useMemo(
     () =>
       rules.map((rule) => ({
