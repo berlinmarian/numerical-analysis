@@ -161,6 +161,7 @@
   padding: 4px;
 }
 .watch {
+  container-type: inline-size;
   border-left: 1px solid #d7e1e8;
 }
 .watch dl {
@@ -281,8 +282,37 @@
   .watch dl {
     font-size: 12px;
   }
+}
+
+@container (max-width: 490px) {
   .watch dl > div {
-    grid-template-columns: 66px 1fr 1fr;
-    padding-inline: 0;
+    grid-template-columns: 70px 1fr;
+    gap: 3px;
+    padding-block: 6px;
+  }
+  .watch dl .watch-heading {
+    display: none;
+  }
+  .watch dt {
+    grid-row: span 2;
+    font-weight: 500;
+  }
+  .watch dd::before {
+    content: "Previous";
+    float: left;
+    color: var(--sub);
+    font: 12px "IBM Plex Sans", sans-serif;
+    margin-right: 6px;
+  }
+  .watch dd:last-child::before {
+    content: "Current";
+  }
+}
+@container (max-width: 310px) {
+  .watch dl > div {
+    grid-template-columns: 1fr;
+  }
+  .watch dt {
+    grid-row: auto;
   }
 }

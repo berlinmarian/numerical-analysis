@@ -26,6 +26,8 @@ With `x^3 - 4*x + 1` at x₀ = 2, the first slope is 8 and the next estimate is 
 
 Open **Debugger** after a calculation to compare the previous and current values. The debugger controls playback of the recorded trace. The solver has already finished, so breakpoints leave the result and CSV unchanged.
 
+Focus the iteration slider to use the arrow keys for single steps, Home and End for the first and last points, and Space to play or pause. The comparison slider also supports the arrow keys.
+
 Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add**, then **Continue**. Playback pauses at step 4. The interval width has halved, yet the residual magnitude has grown from about 0.092 to 0.296. **Next breakpoint** jumps directly to the next stop. **Restart** returns to the first step.
 
 - Click a circle in **Iteration history** to pin a step. Filled circles mark pins. Highlighted step numbers show all active stops.
@@ -43,7 +45,7 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 
 The function stays fixed. A Bisection branch starts with the selected bracket. When switching from Newton-Raphson to Bisection, the form suggests bounds only if a neighboring estimate has the opposite sign or one point is a root. Otherwise enter a suitable interval. Check continuity before using a sign change.
 
-Each successful **Run branch** adds a separate entry to **Saved branches**, including its origin step and inputs. Closing the panel keeps these runs in memory. Changing the source inputs, rerunning the source, resetting, reloading or leaving the page clears them.
+Each successful **Run branch** adds a separate entry to **Saved branches**, including its origin step and inputs. Closing the panel keeps these runs in memory. Editing the source, running a new example, rerunning or resetting asks for confirmation before clearing them. Cancel keeps the source, branches and breakpoints. The page also requests a browser warning on navigation or reload while branches exist. Browsers can suppress this warning. Leaving the page can lose your work.
 
 ## Diagnose a stopped run
 
@@ -95,3 +97,28 @@ npm --prefix frontend run build
 ```
 
 To include the real API integration tests while the local servers are running, run `VITE_TEST_ORIGIN=http://127.0.0.1:5173 npm --prefix frontend test`.
+
+## Local combined build
+
+After installing the frontend dependencies, run these commands from the repository root.
+
+```sh
+npm --prefix frontend run build:local
+dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
+```
+
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). Both method URLs support direct navigation and reload. `GET /health` returns a JSON status. The four API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+
+The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
+
+## Browser tests
+
+Stop any server on port 5081 before running the suite. Playwright starts and stops its own local combined build. Install Chromium once and rerun the install command after Playwright updates.
+
+```sh
+cd frontend
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+The tests cover desktop, tablet and phone viewports in headless Chromium. Screenshots for the debugger, comparison, retry and high-precision branch are stored in `frontend/test-results/`. The GitHub Actions workflow runs the .NET, Vitest and Playwright checks on pushes and pull requests. It has no deployment step.

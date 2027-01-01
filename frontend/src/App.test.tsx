@@ -231,9 +231,24 @@ it("keeps the source and breakpoints intact after an invalid branch, retry and r
   expect(
     screen.getByRole("spinbutton", { name: "Lower bound (a)" }),
   ).toHaveProperty("value", "1");
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal("confirm", confirm);
+  fireEvent.click(screen.getByText("Reset"));
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringContaining("1 saved branch"),
+  );
+  expect(screen.getByLabelText("Iteration")).toHaveProperty("value", "2");
+  expect(
+    screen.getByLabelText("Breakpoint at step 2").getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.getByLabelText("Saved branches")).toBeTruthy();
+  const canLeave = () =>
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  expect(canLeave()).toBe(false);
   fireEvent.click(screen.getByText("Reset"));
   await screen.findByRole("table");
   expect(screen.queryByLabelText("Saved branches")).toBeNull();
+  expect(canLeave()).toBe(true);
 });
 
 it("ignores a late response after changing branch settings", async () => {

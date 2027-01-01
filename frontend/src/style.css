@@ -422,12 +422,8 @@ dialog button {
   font-weight: 500;
 }
 .summary > div:nth-child(2) {
-  min-width: 0;
+  min-width: min-content;
   flex: 1.35;
-}
-.summary > div:nth-child(2) strong {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .summary > div:first-child {
   border: none;
@@ -563,6 +559,30 @@ h3 {
   padding: 15px 20px;
   border-left: 3px solid #008de1;
 }
+/* Keep full precision estimates on one line, even in a narrow summary. */
+@media (max-width: 1100px) {
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 0;
+  }
+  .summary > div:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border-left: none;
+  }
+  .summary > div:nth-child(3) {
+    border-left: none;
+  }
+  .summary > div:nth-child(4),
+  .summary > div:last-child {
+    border-left: 1px solid var(--line);
+  }
+  .summary > div:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
 @media (max-width: 1000px) {
   nav,
   main {
@@ -581,26 +601,6 @@ h3 {
 @media (max-width: 820px) {
   .work {
     grid-template-columns: 1fr;
-  }
-  .summary {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px 0;
-  }
-  .summary > div:nth-child(odd) {
-    border: 0;
-  }
-  .summary > div:last-child {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .summary > div:nth-child(2),
-  .summary > div:nth-child(4) {
-    border: 0;
-  }
-  .summary > div:nth-child(3),
-  .summary > div:last-child {
-    border-left: 1px solid var(--line);
   }
   .graph {
     min-height: 300px;
@@ -926,7 +926,7 @@ h3 {
     padding: 0 4px;
   }
 }
-.start-value {
+.wide-parameter {
   grid-column: 1/-1;
 }
 .drawer a:not([aria-current]) {

@@ -80,7 +80,15 @@ export function Comparison({
             <dd>Branch</dd>
           </div>
           {(Object.keys(original) as (keyof typeof original)[]).map((label) => (
-            <div key={label}>
+            <div
+              key={label}
+              className={
+                label === "Start" &&
+                Math.max(original.Start.length, alternative.Start.length) > 14
+                  ? "long-start"
+                  : undefined
+              }
+            >
               <dt>{label}</dt>
               <dd
                 title={

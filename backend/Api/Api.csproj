@@ -2,4 +2,11 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(IncludeFrontend)' == 'true'">
+    <Content Include="../../frontend/dist/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckFrontend" BeforeTargets="Build" Condition="'$(IncludeFrontend)' == 'true' and !Exists('../../frontend/dist/index.html')">
+    <Error Text="Run npm --prefix frontend run build first." />
+  </Target>
 </Project>

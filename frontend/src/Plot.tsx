@@ -509,6 +509,16 @@ export function Plot({
         </button>
         <input
           aria-label="Iteration"
+          aria-valuetext={
+            endpoint ? "Endpoint" : `Step ${index + 1} of ${steps.length}`
+          }
+          aria-keyshortcuts="Space"
+          title="Arrow keys to step · Home / End to jump · Space to play or pause"
+          onKeyDown={(event) => {
+            if (event.key !== " ") return;
+            event.preventDefault();
+            if (!event.repeat) togglePlay();
+          }}
           type="range"
           min={1}
           max={steps.length}

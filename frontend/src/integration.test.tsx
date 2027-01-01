@@ -406,6 +406,7 @@ it.skipIf(!origin)(
       expect(
         (await screen.findByLabelText("Branch diagnosis")).textContent,
       ).toContain("Cycle detected");
+      vi.stubGlobal("confirm", () => true);
       fireEvent.click(screen.getByText("Reset"));
       await screen.findByText("Converged");
       expect(screen.queryByLabelText("Run diagnosis")).toBeNull();

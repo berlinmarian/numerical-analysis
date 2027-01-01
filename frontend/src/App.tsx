@@ -30,6 +30,8 @@ import {
   format,
   measure,
   calculate,
+  experimentInput,
+  type ExperimentInput,
   methods,
   iterations,
   isSuccess,
@@ -40,6 +42,7 @@ import {
 } from "./model";
 import { Parameters } from "./Parameters";
 import { Branches } from "./Branches";
+import type { Branch } from "./branch";
 import { NewtonGuide } from "./Newton";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
@@ -225,10 +228,11 @@ export function App() {
   const title = methods[method];
   const [fields, setFields] = useState(initial);
   const [run, setRun] = useState<{
-    fn: string;
+    input: ExperimentInput;
     trace: Calculation;
     id: number;
   }>();
+  const [saved, setSaved] = useState<Branch[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const playback = usePlayback(run?.trace, +fields.tolerance);
@@ -240,17 +244,42 @@ export function App() {
   const picker = useRef<HTMLDivElement>(null);
   const request = useRef(0);
 
-  async function solve(values: Fields) {
+  useEffect(() => {
+    if (!saved.length) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saved.length]);
+
+  function discardBranches() {
+    if (!saved.length) return true;
+    if (
+      !window.confirm(
+        `Discard ${saved.length} saved branch${saved.length === 1 ? "" : "es"}? Changing the source removes these runs from memory.`,
+      )
+    )
+      return false;
+    setSaved([]);
+    return true;
+  }
+
+  async function solve(values: Fields, reset = false) {
+    if (!discardBranches()) return;
     const id = ++request.current;
     setFields(values);
-    select(0);
+    if (reset) playback.reset();
+    else select(0);
     setRun(undefined);
     setBusy(true);
     setError("");
     try {
-      const trace = await calculate(method, values);
+      const input = experimentInput(method, values);
+      const trace = await calculate(input);
       if (request.current !== id) return;
-      setRun({ trace, fn: values.function, id });
+      setRun({ trace, input, id });
     } catch (e) {
       if (request.current !== id) return;
       setRun(undefined);
@@ -278,6 +307,7 @@ export function App() {
   }, []);
 
   function edit(key: keyof Fields, value: string) {
+    if (!discardBranches()) return;
     select(0);
     setFields({ ...fields, [key]: value });
     setError("");
@@ -407,10 +437,7 @@ export function App() {
                 <button
                   type="button"
                   className="outline"
-                  onClick={() => {
-                    playback.reset();
-                    void solve(initial);
-                  }}
+                  onClick={() => void solve(initial, true)}
                 >
                   <RotateCcw />
                   Reset
@@ -421,8 +448,8 @@ export function App() {
           {run ? (
             <Plot
               key={run.id}
-              fn={run.fn}
-              tolerance={+fields.tolerance}
+              fn={run.input.parameters.function}
+              tolerance={run.input.parameters.tolerance}
               playing={playing}
               togglePlay={playback.togglePlay}
               trace={run.trace}
@@ -459,6 +486,8 @@ export function App() {
             )}
             <Branches
               key={run.id}
+              saved={saved}
+              setSaved={setSaved}
               method={method}
               fields={fields}
               trace={run.trace}
@@ -470,7 +499,7 @@ export function App() {
               status={run.trace.status}
               next={run.trace.steps[index + 1]}
               index={index}
-              tolerance={+fields.tolerance}
+              tolerance={run.input.parameters.tolerance}
             />
             <Results
               key={"results-" + run.id}
@@ -569,6 +598,11 @@ export function App() {
               </p>
             </>
           )}
+          <h3>Keyboard controls</h3>
+          <p>
+            Focus the iteration slider. Use the arrow keys to step, Home or End
+            to jump to the first or last point, and Space to play or pause.
+          </p>
           <h3>Experiment branching</h3>
           <p>
             Choose a step, then select <b>Branch from step</b>. Keep the

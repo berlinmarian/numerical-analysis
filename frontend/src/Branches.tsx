@@ -3,6 +3,7 @@ import { GitBranch, Play, X } from "lucide-react";
 import { type Branch, seedBranch, stepNumber } from "./branch";
 import {
   calculate,
+  experimentInput,
   methods,
   type Calculation,
   type Method,
@@ -15,6 +16,8 @@ import { Comparison } from "./Comparison";
 import "./branches.css";
 
 type Props = {
+  saved: Branch[];
+  setSaved: (branches: Branch[]) => void;
   method: Method;
   fields: Fields;
   trace: Calculation;
@@ -23,8 +26,15 @@ type Props = {
 };
 type Draft = Omit<Branch, "trace"> & { retryAdvice?: string };
 
-export function Branches({ method, fields, trace, index, select }: Props) {
-  const [saved, setSaved] = useState<Branch[]>([]);
+export function Branches({
+  method,
+  fields,
+  trace,
+  index,
+  select,
+  saved,
+  setSaved,
+}: Props) {
   const [draft, setDraft] = useState<Draft>();
   const [active, setActive] = useState<number>();
   const [error, setError] = useState("");
@@ -94,8 +104,7 @@ export function Branches({ method, fields, trace, index, select }: Props) {
     setError("");
     try {
       const result = await calculate(
-        input.method,
-        input.fields,
+        experimentInput(input.method, input.fields),
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -227,8 +236,8 @@ export function Branches({ method, fields, trace, index, select }: Props) {
             <div className="source-point">
               <h3>Source · {methods[method]}</h3>
               <code>f(x) = {fields.function}</code>
-              <code>
-                x = {point.x}　 f(x) = {point.fx}
+              <code className="source-values">
+                <span>x = {point.x}</span> <span>f(x) = {point.fx}</span>
               </code>
               {"a" in point && (
                 <code>

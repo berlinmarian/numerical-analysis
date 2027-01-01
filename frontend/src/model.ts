@@ -83,23 +83,30 @@ export const labels = {
   limit: "Max iterations",
 };
 export type Method = keyof typeof methods;
-export function calculate(
-  method: Method,
-  values: Fields,
-  signal?: AbortSignal,
-) {
-  return post<Calculation>(
-    method,
-    {
-      function: values.function,
-      ...(method === "newton-raphson"
-        ? { x0: +values.x0 }
-        : { a: +values.a, b: +values.b }),
-      tolerance: +values.tolerance,
-      limit: +values.limit,
-    },
-    signal,
-  );
+// Reproducible inputs stay independent of the form, playback and API response.
+export function experimentInput(method: Method, values: Fields) {
+  const common = {
+    function: values.function,
+    tolerance: +values.tolerance,
+    limit: +values.limit,
+  };
+  return method === "newton-raphson"
+    ? ({
+        version: 1,
+        method,
+        parameters: { ...common, x0: +values.x0 },
+      } as const)
+    : ({
+        version: 1,
+        method,
+        parameters: { ...common, a: +values.a, b: +values.b },
+      } as const);
+}
+
+export type ExperimentInput = ReturnType<typeof experimentInput>;
+
+export function calculate(input: ExperimentInput, signal?: AbortSignal) {
+  return post<Calculation>(input.method, input.parameters, signal);
 }
 
 export function iterations(trace: Calculation) {

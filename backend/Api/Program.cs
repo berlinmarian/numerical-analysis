@@ -1,10 +1,42 @@
+using System.Threading.RateLimiting;
 using NumericalAnalysis;
 
-var builder = WebApplication.CreateBuilder(args);
+var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+var index = Path.Combine(webRoot, "index.html");
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    WebRootPath = File.Exists(index) ? webRoot : null
+});
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 4096);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, cancellation) => new ValueTask(
+        context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "Too many requests. Wait a few seconds and try again." }, cancellation));
+    options.AddPolicy("calculations", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120,
+            Window = TimeSpan.FromSeconds(10)
+        }));
+});
 var app = builder.Build();
 
-app.MapPost("/api/bisection", (Experiment input) =>
+if (File.Exists(index))
+{
+    app.UseStaticFiles();
+    foreach (var route in new[] { "/", "/methods/bisection", "/methods/newton-raphson" })
+        app.MapGet(route, () => Results.File(index, "text/html"));
+}
+app.UseRouting();
+app.UseRateLimiter();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+var api = app.MapGroup("/api").RequireRateLimiting("calculations");
+
+api.MapPost("/bisection", (Experiment input) =>
 {
     try
     {
@@ -18,7 +50,7 @@ app.MapPost("/api/bisection", (Experiment input) =>
     }
 });
 
-app.MapPost("/api/newton-raphson", (NewtonExperiment input) =>
+api.MapPost("/newton-raphson", (NewtonExperiment input) =>
 {
     try
     {
@@ -30,7 +62,7 @@ app.MapPost("/api/newton-raphson", (NewtonExperiment input) =>
     }
 });
 
-app.MapPost("/api/preview", (Preview input) =>
+api.MapPost("/preview", (Preview input) =>
 {
     try
     {
@@ -42,7 +74,7 @@ app.MapPost("/api/preview", (Preview input) =>
     }
 });
 
-app.MapPost("/api/plot", (Plot input) =>
+api.MapPost("/plot", (Plot input) =>
 {
     if (!(input.Min < input.Max) || Math.Max(Math.Abs(input.Min), Math.Abs(input.Max)) > 1e15)
         return Results.BadRequest();

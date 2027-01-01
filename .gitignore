@@ -2,6 +2,8 @@
 **/obj/
 node_modules/
 dist/
+/frontend/test-results/
+/frontend/playwright-report/
 .DS_Store
 .idea/
 *.user
