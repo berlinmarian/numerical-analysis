@@ -92,21 +92,17 @@ Try the Newton-Raphson example `x^3 - 2*x + 2` from 0. The solver visits 0, 1 an
 
 No retry runs automatically. The original trace, parameters and breakpoints stay available.
 
-## Run locally
+## Daily development
 
-Use the .NET 10 SDK, Node.js 22.12+ and npm. On macOS or Linux, run these commands from the repository root.
+Use the .NET 10 SDK, Node.js 22.12+, npm and macOS or Linux. From the repository root, install dependencies once with `npm ci --prefix frontend`. Repeat after frontend dependencies change.
+
+Start both servers in one terminal:
 
 ```sh
-npm ci --prefix frontend
 ./dev.sh
 ```
 
-Open [Bisection Method](http://127.0.0.1:5173/methods/bisection). The Vite development server proxies /api to ASP.NET Core on loopback port 5080. Alternatively, run these commands in separate terminals.
-
-```sh
-dotnet run --project backend/Api --urls http://127.0.0.1:5080
-npm --prefix frontend run dev
-```
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Keep the terminal open. Vite updates React and CSS on save and forwards API requests to port 5080. For C# edits, wait for dotnet watch to apply the change or restart the API, then run the experiment again or refresh the page. Refreshing clears unsaved branches. Press Ctrl+C to stop both servers.
 
 ## Bisection example
 
@@ -131,7 +127,9 @@ npm --prefix frontend run build
 
 To include the real API integration tests while the local servers are running, run `VITE_TEST_ORIGIN=http://127.0.0.1:5173 npm --prefix frontend test`.
 
-## Local combined build
+## Local combined build (Release snapshot)
+
+Use this to check the packaged app. Port 5081 serves the last build. Source changes require rebuilding and restarting this version.
 
 After installing the frontend dependencies, run these commands from the repository root.
 
