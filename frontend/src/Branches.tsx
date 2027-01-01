@@ -283,7 +283,7 @@ export function Branches({
                       : draft.method === "brent"
                         ? "Choose a continuous interval with opposite endpoint signs. Brent checks the retained bracket width."
                         : draft.method === "damped-newton"
-                          ? "Start at the selected x. Each line search begins at α₀ and shortens the step as needed."
+                          ? "Start at the selected x and use the same α for every update."
                           : draft.method === "secant"
                             ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
                             : draft.method === "newton-raphson"

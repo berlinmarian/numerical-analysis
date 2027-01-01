@@ -41,7 +41,6 @@ export function variables(
         ? {
             alpha: current.alpha ?? undefined,
             full: current.full ?? undefined,
-            backtracks: current.backtracks,
           }
         : {}),
       dfx: dfx ?? undefined,
@@ -110,12 +109,7 @@ const secantWatched = [
 const fixedWatched = ["x", "gx", "dgx", "fx", "next", "tolerance"] as const;
 const regulaWatched = [...watched, "held"] as const;
 const brentWatched = [...watched, "bisected", "iqi"] as const;
-const dampedWatched = [
-  ...newtonWatched,
-  "full",
-  "alpha",
-  "backtracks",
-] as const;
+const dampedWatched = [...newtonWatched, "full", "alpha"] as const;
 const systemWatched = [
   "x",
   "y",

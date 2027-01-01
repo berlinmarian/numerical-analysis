@@ -134,13 +134,6 @@ export function diagnose(
     return;
   }
   const previous = steps[steps.length - 2];
-  if ("alpha" in last && status === "Line search failed")
-    return {
-      evidence: `After ${last.backtracks} halvings, no valid trial reduced |f(x)| sufficiently.`,
-      advice:
-        "Choose another starting value near a root and check the domain and slope.",
-      changes: { x0: "" },
-    };
   if ("gx" in last) {
     if (status === "Cycle detected") {
       const cycleStart = steps.findIndex((s) => s.x === x);
@@ -205,15 +198,16 @@ export function diagnose(
       };
     case "Domain error":
     case "Range limit": {
-      const proposed = dfx ? x - fx / dfx : NaN;
+      const factor = "alpha" in last ? (last.alpha ?? 1) : 1;
+      const proposed = dfx ? x - (factor * fx) / dfx : NaN;
       const target = Number.isFinite(proposed)
         ? `x = ${proposed}`
         : "a non-finite x";
       return {
         evidence:
           status === "Domain error"
-            ? `The tangent from x = ${x} points to ${target}, where f(x) is undefined or overflows.`
-            : `The tangent from x = ${x} points to ${target}, outside the supported range of ±10¹².`,
+            ? `The update from x = ${x} points to ${target}, where f(x) is undefined or overflows.`
+            : `The update from x = ${x} points to ${target}, outside the supported range of ±10¹².`,
         advice:
           "Choose a new x₀ closer to the root, inside the domain and away from nearly horizontal tangents.",
         changes: { x0: "" },

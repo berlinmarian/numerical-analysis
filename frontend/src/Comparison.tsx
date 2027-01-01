@@ -15,7 +15,7 @@ function summary(run: Branch, start: number) {
           ? "(" + fields.x0 + ", " + fields.x1 + ")"
           : "x₀ = " +
             fields.x0 +
-            (method === "damped-newton" ? ", α₀ = " + fields.damping : ""),
+            (method === "damped-newton" ? ", α = " + fields.damping : ""),
     Tolerance: fields.tolerance,
     "Max iterations": fields.limit,
     "Stop reason": trace.status,

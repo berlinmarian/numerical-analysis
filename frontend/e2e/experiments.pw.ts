@@ -309,7 +309,7 @@ test("tracks Brent interpolation, fallback and the retained interval", async ({
   ).toBeVisible();
 });
 
-test("backtracks a Newton step and compares the full Newton domain error", async ({
+test("keeps damping fixed and compares the full Newton domain error", async ({
   page,
 }, info) => {
   const button = (name: string) =>
@@ -319,10 +319,10 @@ test("backtracks a Newton step and compares the full Newton domain error", async
     /Converged|Exact root/,
   );
   await expect(page.getByLabel("Step explanation")).toContainText(
-    "Accepted α = 0.25",
+    "Fixed α = 0.25",
   );
   await expect(page.getByLabel("Step explanation")).toContainText(
-    "Backtracks = 2",
+    "Full step x = -13.",
   );
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
     "download",
@@ -341,10 +341,10 @@ test("backtracks a Newton step and compares the full Newton domain error", async
     "Domain error",
   );
   await page.getByLabel("Branch method").selectOption("damped-newton");
-  await page.getByLabel("Branch Initial damping (α₀)").fill("0.5");
+  await page.getByLabel("Branch Damping (α)").fill("0.5");
   await button("Run branch").click();
   await expect(page.getByLabel("Experiment comparison")).toContainText(
-    "α₀ = 0.5",
+    "α = 0.5",
   );
   await checkLayout(page);
 });

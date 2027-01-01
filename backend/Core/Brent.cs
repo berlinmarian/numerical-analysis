@@ -39,30 +39,29 @@ public static class Brent
         // b is the best estimate, c brackets it, a is the preceding estimate.
         if (Math.Abs(fa) < Math.Abs(fb)) (a, b, fa, fb) = (b, a, fb, fa);
         var initialScale = Math.Abs(fa);
-        // A uniformly tiny function gives no useful absolute residual test.
-        bool SmallResidual(double value) => initialScale > tolerance && Math.Abs(value) <= tolerance;
         var c = a;
         var fc = fa;
         var d = b - a;
         var e = d;
         const double epsilon = 2.220446049250313e-16;
 
-        for (var i = 0; i < limit; i++)
+        while (true)
         {
             if (Math.Abs(fc) < Math.Abs(fb))
                 (a, b, c, fa, fb, fc) = (b, c, b, fb, fc, fb);
             var (lo, hi, flo, fhi) = b < c ? (b, c, fb, fc) : (c, b, fc, fb);
             var m = (c - b) / 2;
-            var midpoint = b + m;
-            var minimum = tolerance + 2 * epsilon * Math.Abs(b);
-            if (SmallResidual(fb) || hi - lo <= tolerance || midpoint == lo || midpoint == hi)
+            // Brent–Dekker (ZEROIN). The tolerance controls the bracket width.
+            var minimum = tolerance / 2 + 2 * epsilon * Math.Abs(b);
+            if (Math.Abs(m) <= minimum || b + m == b || b + m == c)
             {
-                var reason = SmallResidual(fb) ? "The endpoint residual meets the tolerance."
-                    : hi - lo <= tolerance ? "The bracket width meets the tolerance."
-                    : "No floating-point number lies strictly between the endpoints.";
-                steps.Add(new(lo, hi, flo, fhi, b, fb, hi - lo, "Endpoint", reason));
-                return Stop(SmallResidual(fb) || hi - lo <= tolerance ? "Converged" : "Precision limit");
+                if (steps.Count == 0 || steps[^1].X != b)
+                    steps.Add(new(lo, hi, flo, fhi, b, fb, hi - lo, "Endpoint",
+                        "Select the endpoint with the smaller absolute residual from the final bracket."));
+                if (Math.Abs(m) > minimum) return Stop("Precision limit");
+                return Stop(Math.Abs(fb) / initialScale > 16 ? "Check continuity" : "Converged");
             }
+            if (steps.Count >= limit) return Stop("Iteration limit");
 
             var kind = "Bisection";
             var explanation = Math.Abs(e) < minimum ? "The previous movement is too small."
@@ -98,26 +97,17 @@ public static class Brent
                 else explanation = $"{proposal} failed the bracket or step-size check.";
             }
 
-            // A forced minimum step near the opposite endpoint can repeat forever.
-            // Halve the bracket instead when there is less than one such step per half.
-            if (kind != "Bisection" && Math.Abs(d) <= minimum)
-            {
-                if (Math.Abs(m) <= minimum)
-                {
-                    kind = "Bisection";
-                    explanation = "A minimum step could repeat the previous endpoint.";
-                }
-                else
-                {
-                    explanation = $"{kind} proposed a step below the minimum. Move toward the opposite endpoint.";
-                    kind = "Minimum step";
-                    d = Math.CopySign(minimum, m);
-                }
-            }
             if (kind == "Bisection") d = e = m;
+            var move = d;
+            if (Math.Abs(d) <= minimum)
+            {
+                explanation = $"{kind} proposed a step below the minimum. Move toward the opposite endpoint.";
+                kind = "Minimum step";
+                move = Math.CopySign(minimum, m);
+            }
             a = b;
             fa = fb;
-            b += d;
+            b += move;
             fb = Evaluate(b);
             if (Math.Sign(fb) == Math.Sign(fc))
             {
@@ -126,14 +116,8 @@ public static class Brent
                 d = e = b - a;
             }
             var bound = fb == 0 ? 0 : Math.Abs(c - b);
-            if (fb != 0 && SmallResidual(fb)) explanation += " The residual meets the tolerance.";
             steps.Add(new(lo, hi, flo, fhi, b, fb, bound, kind, explanation));
             if (fb == 0) return Stop("Exact root");
-            if (SmallResidual(fb)) return Stop("Converged");
-            if (bound <= tolerance)
-                return Stop(Math.Min(Math.Abs(fb), Math.Abs(fc)) / initialScale > 16
-                    ? "Check continuity" : "Converged");
         }
-        return Stop("Iteration limit");
     }
 }

@@ -42,7 +42,7 @@ export function DampedExplanation({
   status,
   tolerance,
 }: Props<DampedStep>) {
-  const { full, alpha, backtracks, next, fx } = step;
+  const { full, alpha, next, fx } = step;
   return (
     <section className="panel explanation" aria-label="Step explanation">
       <div>
@@ -52,11 +52,10 @@ export function DampedExplanation({
         </div>
       </div>
       <div>
-        <h3>Line search</h3>
+        <h3>Fixed damping</h3>
         <div className="values">
           <span>Full step x = {full ?? "—"}</span>
-          <strong>Accepted α = {alpha ?? "—"}</strong>
-          <span>Backtracks = {backtracks}</span>
+          <strong>Fixed α = {alpha ?? "—"}</strong>
         </div>
       </div>
       <div>
@@ -69,11 +68,7 @@ export function DampedExplanation({
         ) : (
           <>
             <code>x = {next}</code>
-            <p>
-              {backtracks
-                ? "Halving α produced a valid step with sufficient residual decrease."
-                : "The first trial reduced the residual sufficiently."}
-            </p>
+            <p>The same α applies at every update.</p>
           </>
         )}
       </div>
@@ -99,10 +94,10 @@ export function BrentGuide() {
       <h3>Reading the results</h3>
       <p>
         The remaining bracket width bounds the distance from the selected point
-        to a root, assuming continuity. Stop at an exact zero, |f(x)| ≤ ε or
-        width ≤ ε. If both initial residuals already meet ε, use the width or an
-        exact zero. A small residual alone does not guarantee a small error in
-        x. A sign change across a pole may give a misleading result.
+        to a root, assuming continuity. Stop at an exact zero or when the width
+        is within ε plus a floating-point allowance of four machine epsilons
+        times |x|. The final endpoint selection reuses a known value. A sign
+        change across a pole may give a misleading result.
       </p>
     </>
   );
@@ -113,22 +108,21 @@ export function DampedGuide() {
     <>
       <h3>Shortening a Newton step</h3>
       <p>
-        Start with 0 &lt; α₀ ≤ 1. Each iteration first tries α₀. The line search
-        halves α up to 20 times if a trial leaves the domain or supported range,
-        or the residual fails to decrease sufficiently.
+        Choose a fixed 0 &lt; α ≤ 1 for the entire run. With α = 1 the update is
+        the Newton-Raphson step.
       </p>
       <code>x_next = x − α f(x) / f′(x)</code>
       <p>
-        For log(x) from 10, the full Newton step leaves the domain. Two halvings
-        give α = 0.25. The dashed tangent shows the full direction. A cross
-        marks the full proposal when it differs from the accepted step and fits
-        in view. The solid segment on the axis shows the accepted displacement.
+        For log(x) from 10, the full Newton step leaves the domain. With α =
+        0.25 the first update gives x ≈ 4.24354. The dashed tangent shows the
+        full direction. A cross marks the full proposal when it differs from the
+        accepted step and fits in view. The solid segment on the axis shows the
+        accepted displacement.
       </p>
       <h3>Reading the results</h3>
       <p>
-        Convergence tracks |f(x)| against ε. Rejected function evaluations count
-        toward the total. Only accepted updates count as iterations. Damping
-        does not guarantee convergence.
+        Convergence tracks |f(x)| against ε. A step can increase the residual.
+        Damping does not guarantee convergence.
       </p>
     </>
   );

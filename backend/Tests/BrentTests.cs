@@ -16,32 +16,33 @@ public class BrentTests
     {
         var trace = Run(f, a, b);
         Assert.Contains(trace.Status, new[] { "Converged", "Exact root" });
-        Assert.Equal(trace.Steps.Length + 2, trace.Evaluations);
+        Assert.Equal(trace.Steps.Count(s => s.Kind != "Endpoint") + 2, trace.Evaluations);
         foreach (var step in trace.Steps)
         {
             Assert.Equal(a, step.A);
             Assert.Equal(b, step.B);
-            Assert.True(a < step.X && step.X < b);
+            if (step.Kind == "Endpoint") Assert.True(step.X == a || step.X == b);
+            else Assert.True(a < step.X && step.X < b);
             Assert.NotEqual(Math.Sign(step.Fa), Math.Sign(step.Fb));
             Assert.True(Math.Abs(step.X - root) <= step.Bound + 1e-14);
             if (Math.Sign(step.Fx) == Math.Sign(step.Fa)) a = step.X;
             else b = step.X;
         }
         var last = trace.Steps[^1];
-        Assert.True(last.Bound <= 1e-6 || Math.Abs(last.Fx) <= 1e-6);
+        Assert.True(last.Bound <= 1e-6 + 1e-14);
         Assert.True(Math.Abs(last.X - root) <= 1e-6);
     }
 
     [Fact]
-    public void MatchesThesisCosineTraceAfterInitialEstimate()
+    public void ContinuesPastSmallResidualUntilBracketMeetsTolerance()
     {
         var trace = Run("cos(x)-x", 0, 1, 1e-8);
-        double[] expected = [0.6850733573260451, 0.736298997613654, 0.7390910582853698, 0.7390851295647751];
+        double[] expected = [0.6850733573260451, 0.736298997613654, 0.7390910582853698, 0.7390851295647751, 0.7390851345647754];
         Assert.Equal(expected.Length, trace.Steps.Length);
         for (int i = 0; i < expected.Length; i++)
             Assert.Equal(expected[i], trace.Steps[i].X, 14);
-        Assert.True(trace.Steps[^1].Bound > 1e-8);
-        Assert.Equal(6.109329153680676e-9, Math.Abs(trace.Steps[^1].Fx), 14);
+        Assert.True(trace.Steps[^1].Bound <= 1e-8);
+        Assert.Equal("Minimum step", trace.Steps[^1].Kind);
     }
 
     [Fact]
@@ -50,8 +51,12 @@ public class BrentTests
         var trace = Run("x^3-x-2", 1, 2, 1e-6, 10);
         Assert.Equal("Converged", trace.Status);
         Assert.True(trace.Steps[^1].Bound <= 1e-6);
-        Assert.Equal("Bisection", trace.Steps[^1].Kind);
-        Assert.Equal("Endpoint", Run("x-1.0000001", 1, 2).Steps.Single().Kind);
+        Assert.Contains(trace.Steps, s => s.Kind == "Minimum step");
+        var near = Run("x-1.0000001", 1, 2, limit: 1);
+        Assert.Equal("Minimum step", near.Steps[0].Kind);
+        Assert.Equal("Endpoint", near.Steps[^1].Kind);
+        Assert.Equal(1, near.Steps[^1].X);
+        Assert.Equal(3, near.Evaluations);
     }
 
     [Fact]

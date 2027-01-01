@@ -2,6 +2,8 @@
 
 Explore root finding with **Bisection Method**, **Brent’s Method**, **Damped Newton Method**, **Fixed-Point Iteration**, **Newton-Raphson Method**, **Regula Falsi** and **Secant Method**. Open the methods menu at the top left. Each time you open it, both groups start collapsed. Click a category heading to expand or collapse its methods independently. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
+Each method uses its classical update by default. Any future enhancements must be explicitly enabled for an experiment.
+
 ## Nonlinear Systems
 
 Choose [Newton Method for Systems](http://127.0.0.1:5173/methods/newton-system) or [Broyden’s Method](http://127.0.0.1:5173/methods/broyden). Enter the left sides of two equations in x and y, each equal to zero. Use explicit multiplication. Run once to calculate both traces, then select a result row to inspect that method.
@@ -34,18 +36,18 @@ For a singular example, enter `x^2 - 1` and `y` from (0, −1). The first column
 
 Open [Brent’s Method](http://127.0.0.1:5173/methods/brent). Choose a continuous function and a sign-changing bracket. This root finder uses Brent–Dekker interpolation with a Bisection fallback. For `x^3 - x - 2` on [1, 2], the first step uses a secant. Step 2 uses inverse quadratic interpolation (IQI). The dashed construction shows the interpolation and the solid marker shows the evaluated point.
 
-- **Iteration history** gives the bracket before each step. The explanation shows why that step was chosen and which interval remains. The retained width bounds the error in x under the continuity assumption. The solver stops at an exact zero, |f(x)| ≤ ε or width ≤ ε. If both initial residuals already meet ε, only an exact zero or the width criterion is used to avoid early termination on uniformly small functions.
-- **Reference experiment** — For `cos(x) - x` on [0, 1] at ε = 1e-8, the initial estimate 1 and four updates give x ≈ 0.7390851295647751 with residual ≈ 6.11e-9. The thesis counts five states. The app counts four updates. Brent’s interpolation test uses the previous step lengths and a precision-adjusted minimum step. It bisects when enforcing that minimum could repeat an endpoint.
+- **Iteration history** gives the bracket before each step. The explanation shows why that step was chosen and which interval remains. The retained width bounds the error in x under the continuity assumption. Following the [Brent–Dekker ZEROIN algorithm](https://www.netlib.org/go/zeroin.f), the solver stops at an exact zero or a bracket width of at most ε + 4u|x|, where u = 2⁻⁵². A final Endpoint row may select the better endpoint without another evaluation or iteration.
+- For `cos(x) - x` on [0, 1] at ε = 1e-8, the fourth update has residual ≈ 6.11e-9. The fifth update uses the minimum step and narrows the bracket to about 5e-9.
 - Try `x^10 - 1` on [0, 2] with the breakpoint `bisected == 1` to see why a proposal was rejected. Try `iqi == 1` to inspect a three-point interpolation.
 - A regular branch starts from the displayed interval. **Prepare retry** after an iteration limit starts from the retained interval with fresh interpolation history.
 
 ## Inspect Damped Newton Method
 
-Open [Damped Newton Method](http://127.0.0.1:5173/methods/damped-newton). With `log(x)` from 10 the full Newton proposal is about −13.026, outside the domain. Starting with α₀ = 1, the line search halves α twice and accepts x ≈ 4.24354 at α = 0.25. Try a Newton-Raphson branch from step 1 to compare the domain error.
+Open [Damped Newton Method](http://127.0.0.1:5173/methods/damped-newton). With `log(x)` from 10 the full Newton proposal is about −13.026, outside the domain. The default α = 0.25 gives x ≈ 4.24354 on the first step. Try α = 1 to reproduce the Newton-Raphson domain error.
 
-The solver tries `x − α f(x) / f′(x)` starting at the chosen α₀ each iteration, with 0 < α₀ ≤ 1. It allows up to 20 halvings. A trial must stay within ±10¹², evaluate to a finite value and strictly reduce the residual to at most `(1 − 0.0001 α) |f(x)|`. Rejected function evaluations count toward the total. Each accepted point contributes one iteration. The solver stops successfully at |f(x)| ≤ ε.
+The solver uses `x − α f(x) / f′(x)` with the same 0 < α ≤ 1 throughout the experiment. The residual can increase. An invalid update stops the run. The solver stops successfully at |f(x)| ≤ ε.
 
-The solid axis segment marks the accepted displacement. A cross marks the full Newton proposal when distinct and in view. Use **Follow tangent** to inspect a single update. Debugger exposes `full`, `alpha` and `backtracks` alongside the Newton variables. Try `backtracks > 0`.
+The solid axis segment marks the accepted displacement. A cross marks the full Newton proposal when distinct and in view. Use **Follow tangent** to inspect a single update. Debugger exposes `full` and `alpha` alongside the Newton variables. Try `alpha < 1`.
 
 ## Inspect Fixed-Point Iteration
 
@@ -57,7 +59,7 @@ Open [Fixed-Point Iteration](http://127.0.0.1:5173/methods/fixed-point). Enter t
 
 ## Inspect Regula Falsi
 
-Open [Regula Falsi](http://127.0.0.1:5173/methods/regula-falsi). Classical false position intersects a secant with the x-axis, then replaces the endpoint with the same sign as the sampled value. Choose a continuous function and a sign-changing interval. The method uses the same width and residual stopping checks as Brent. Convergence shows |f(x)|. The table records the remaining width separately.
+Open [Regula Falsi](http://127.0.0.1:5173/methods/regula-falsi). Classical false position intersects a secant with the x-axis, then replaces the endpoint with the same sign as the sampled value. Choose a continuous function and a sign-changing interval. Stop at an exact zero, width ≤ ε or |f(x)| ≤ ε. If both starting residuals are already within ε, only an exact zero or the width criterion applies. Convergence shows |f(x)|. The table records the remaining width separately.
 
 Try `x^10 - 1` on [0, 2] with the breakpoint `held >= 5`. Endpoint b stays fixed. Inspect the slow progress or branch to Bisection.
 

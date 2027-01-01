@@ -19,7 +19,7 @@ export const initial = {
   ...examples[0],
   x0: "2",
   x1: "1",
-  damping: "1",
+  damping: "0.25",
   tolerance: "0.000001",
   limit: "100",
 };
@@ -86,7 +86,6 @@ export type BrentStep = Step & {
 export type DampedStep = NewtonStep & {
   full: number | null;
   alpha: number | null;
-  backtracks: number;
 };
 export type SolverStep =
   | Step
@@ -142,7 +141,7 @@ export const methods = {
 export const labels = {
   x0: "Starting value (x₀)",
   x1: "Second value (x₁)",
-  damping: "Initial damping (α₀)",
+  damping: "Damping (α)",
   a: "Lower bound (a)",
   b: "Upper bound (b)",
   tolerance: "Tolerance (ε)",
@@ -222,7 +221,10 @@ export function startsAtEndpoint(trace: Calculation) {
 
 export function iterations(trace: Calculation) {
   if (startsAtEndpoint(trace)) return 0;
-  return trace.steps.length - ("next" in trace.steps[0] ? 1 : 0);
+  const last = trace.steps[trace.steps.length - 1];
+  const terminal =
+    "next" in last || ("kind" in last && last.kind === "Endpoint");
+  return trace.steps.length - (terminal ? 1 : 0);
 }
 
 export function isSuccess(status: string) {

@@ -7,7 +7,7 @@ function values(step: SolverStep, previous?: SolverStep) {
     return [step.a, step.b, x, fx, step.bound, step.retained];
   if ("kind" in step) return [step.kind, step.a, step.b, x, fx, step.bound];
   if ("alpha" in step)
-    return [x, fx, step.dfx, step.full, step.alpha, step.backtracks, step.next];
+    return [x, fx, step.dfx, step.full, step.alpha, step.next];
   if ("previousX" in step)
     return [step.previousX, step.previousFx, x, fx, step.next];
   if ("dfx" in step)
@@ -40,16 +40,8 @@ function headings(first: SolverStep, metric: string, endpoint: boolean) {
     };
   if ("alpha" in first)
     return {
-      columns: [
-        "x",
-        "f(x)",
-        "f′(x)",
-        "Full step x",
-        "Accepted α",
-        "Backtracks",
-        "Next x",
-      ],
-      header: "step,x,f(x),dfx,full_x,alpha,backtracks,next_x",
+      columns: ["x", "f(x)", "f′(x)", "Full step x", "Fixed α", "Next x"],
+      header: "step,x,f(x),dfx,full_x,alpha,next_x",
     };
   if ("previousX" in first)
     return {

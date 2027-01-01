@@ -603,7 +603,7 @@ export function Plot({
                         stroke={lineColor}
                         strokeWidth={4}
                       >
-                        <title>Accepted α = {step.alpha}</title>
+                        <title>Fixed α = {step.alpha}</title>
                       </path>
                       {step.full !== null &&
                         step.full !== step.next &&

@@ -667,8 +667,8 @@ function SingleEquation({ path }: { path: string }) {
               </>
             ) : damped ? (
               <>
-                Use step, x, fx, dfx, dx, full, alpha, backtracks, next or
-                tolerance. Try alpha &lt; 1 to find shortened updates.
+                Use step, x, fx, dfx, dx, full, alpha, next or tolerance. Try
+                alpha &lt; 1 to find shortened updates.
               </>
             ) : secant ? (
               <>
