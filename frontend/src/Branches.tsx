@@ -12,7 +12,7 @@ import {
 import { diagnose } from "./diagnosis";
 import { DiagnosisPanel } from "./DiagnosisPanel";
 import { Parameters } from "./Parameters";
-import { Comparison } from "./Comparison";
+import { Comparison, RunOverview } from "./Comparison";
 import "./branches.css";
 
 type Props = {
@@ -78,7 +78,7 @@ export function Branches({
             method,
             retryAdvice: proposal?.advice,
             fields: {
-              ...seedBranch(fields, trace, from),
+              ...seedBranch(fields, trace, from, method),
               ...proposal?.changes,
             },
           },
@@ -200,13 +200,18 @@ export function Branches({
                 <select
                   ref={editor}
                   value={draft.method}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const target = e.target.value as Method;
                     change({
                       ...draft,
-                      method: e.target.value as Method,
+                      method: target,
+                      fields:
+                        target === "secant" || draft.method === "secant"
+                          ? seedBranch(draft.fields, trace, draft.from, target)
+                          : draft.fields,
                       retryAdvice: undefined,
-                    })
-                  }
+                    });
+                  }}
                 >
                   {Object.entries(methods).map(([slug, name]) => (
                     <option key={slug} value={slug}>
@@ -239,6 +244,9 @@ export function Branches({
               <code className="source-values">
                 <span>x = {point.x}</span> <span>f(x) = {point.fx}</span>
               </code>
+              {"previousX" in point && point.previousX !== null && (
+                <code>Previous x = {point.previousX}</code>
+              )}
               {"a" in point && (
                 <code>
                   [a, b] = [{point.a}, {point.b}]
@@ -246,11 +254,13 @@ export function Branches({
               )}
               <p>
                 {draft.retryAdvice ??
-                  (draft.method === "newton-raphson"
-                    ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
-                    : "a" in point
-                      ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
-                      : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
+                  (draft.method === "secant"
+                    ? "Use two distinct values. The second is the current estimate. Each secant update reuses the latest point and checks |f(x)|."
+                    : draft.method === "newton-raphson"
+                      ? "Start from this x or enter another estimate. Newton-Raphson checks |f(x)| against the tolerance."
+                      : "a" in point
+                        ? "Start with this interval or change its bounds. Bisection checks the error bound along x."
+                        : "Choose an interval with opposite signs at its endpoints. Adjacent estimates are filled in only if they bracket a possible root.")}
               </p>
               <p>
                 Each run saves a separate branch until you edit or rerun the
@@ -270,6 +280,13 @@ export function Branches({
                 source={{ trace, fields, method, from: draft.from }}
                 branch={activeBranch}
               />
+              {saved.length >= 2 && (
+                <RunOverview
+                  source={{ trace, fields, method, from: draft.from }}
+                  saved={saved}
+                  active={active}
+                />
+              )}
               {branchIssue && (
                 <DiagnosisPanel
                   trace={activeBranch.trace}

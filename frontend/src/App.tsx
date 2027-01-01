@@ -26,6 +26,7 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import {
   examples,
   newtonExamples,
+  secantExamples,
   initial,
   format,
   measure,
@@ -37,12 +38,13 @@ import {
   isSuccess,
   type Fields,
   type Calculation,
-  type Step,
-  type NewtonStep,
+  type Method,
+  type SolverStep,
 } from "./model";
 import { Parameters } from "./Parameters";
 import { Branches } from "./Branches";
 import type { Branch } from "./branch";
+import { SecantGuide } from "./Secant";
 import { NewtonGuide } from "./Newton";
 import { Preview } from "./Formula";
 import { Explanation } from "./Explanation";
@@ -64,10 +66,11 @@ function Results({
   const { steps, status } = trace;
   const last = steps[steps.length - 1],
     endpoint = status === "Endpoint root";
-  const newton = "dfx" in last;
+  const openMethod = "next" in last;
+  const secant = "previousX" in last;
   const warning = !isSuccess(status);
   const uncertain = status === "Check continuity";
-  const metric = newton
+  const metric = openMethod
     ? "|f(x)|"
     : uncertain
       ? "Interval radius"
@@ -75,33 +78,39 @@ function Results({
   // Keep the displayed estimate inside the reported bracket, even after zooming to very small tolerances.
   const rounded = format(last.x, 10);
   const estimate =
-    newton || Math.abs(Number(rounded) - last.x) > last.bound / 10
+    openMethod || Math.abs(Number(rounded) - last.x) > last.bound / 10
       ? String(last.x)
       : rounded;
-  const columns = newton
-    ? ["x", "f(x)", "f′(x)", "Next x", "Δx from prev."]
-    : [
-        "Lower (a)",
-        "Upper (b)",
-        endpoint ? "Root (x)" : "Midpoint (x)",
-        "f(x)",
-        metric,
-      ];
-  const values = (s: Step | NewtonStep, i: number) =>
-    "dfx" in s
-      ? [s.x, s.fx, s.dfx, s.next, i ? s.x - steps[i - 1].x : null]
-      : [s.a, s.b, s.x, s.fx, s.bound];
+  const columns = secant
+    ? ["Previous x", "f(previous x)", "x", "f(x)", "Next x"]
+    : openMethod
+      ? ["x", "f(x)", "f′(x)", "Next x", "Δx from prev."]
+      : [
+          "Lower (a)",
+          "Upper (b)",
+          endpoint ? "Root (x)" : "Midpoint (x)",
+          "f(x)",
+          metric,
+        ];
+  const values = (s: SolverStep, i: number) =>
+    "previousX" in s
+      ? [s.previousX, s.previousFx, s.x, s.fx, s.next]
+      : "dfx" in s
+        ? [s.x, s.fx, s.dfx, s.next, i ? s.x - steps[i - 1].x : null]
+        : [s.a, s.b, s.x, s.fx, s.bound];
   const csv = [
-    newton
-      ? "step,x,f(x),dfx,next_x,dx_from_previous"
-      : "iteration,a,b,x,f(x)," +
-        (uncertain ? "interval_radius" : "error_bound"),
+    secant
+      ? "step,previous_x,previous_fx,x,f(x),next_x"
+      : openMethod
+        ? "step,x,f(x),dfx,next_x,dx_from_previous"
+        : "iteration,a,b,x,f(x)," +
+          (uncertain ? "interval_radius" : "error_bound"),
     ...steps.map((s, i) => [endpoint ? 0 : i + 1, ...values(s, i)].join(",")),
   ].join("\n");
   const finalMetric = measure(last);
   const lastChange =
     steps.length > 1 ? Math.abs(last.x - steps[steps.length - 2].x) : null;
-  const summaryValue = newton ? lastChange : last.fx;
+  const summaryValue = openMethod ? lastChange : last.fx;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = scroller.current!;
@@ -127,7 +136,7 @@ function Results({
           </strong>
         </div>
         <div>
-          {newton && warning
+          {openMethod && warning
             ? "Last x"
             : warning
               ? "Last midpoint"
@@ -135,7 +144,7 @@ function Results({
           <strong title={String(last.x)}>{estimate}</strong>
         </div>
         <div>
-          {newton ? "Last |Δx|" : "f(x) at estimate"}
+          {openMethod ? "Last |Δx|" : "f(x) at estimate"}
           <strong title={summaryValue?.toString()}>
             {summaryValue === null ? "—" : format(summaryValue)}
           </strong>
@@ -155,8 +164,22 @@ function Results({
             <Table2 />
             Iteration history
           </h2>
+          {trace.evaluations !== undefined && (
+            <span
+              className="evaluations"
+              title="Solver calls, including starting points and failed evaluations. Plot samples are excluded."
+            >
+              Function evaluations · {trace.evaluations}
+            </span>
+          )}
           <a
-            download={newton ? "newton-raphson.csv" : "bisection.csv"}
+            download={
+              secant
+                ? "secant.csv"
+                : openMethod
+                  ? "newton-raphson.csv"
+                  : "bisection.csv"
+            }
             href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}
           >
             <Download />
@@ -222,11 +245,17 @@ function Results({
 }
 
 export function App() {
-  const newton =
-    location.pathname.replace(/\/$/, "") === "/methods/newton-raphson";
-  const method = newton ? "newton-raphson" : "bisection";
+  const path = location.pathname.replace(/\/$/, "");
+  const method =
+    (Object.keys(methods) as Method[]).find(
+      (slug) => path === "/methods/" + slug,
+    ) ?? "bisection";
+  const newton = method === "newton-raphson";
+  const secant = method === "secant";
+  const choices = secant ? secantExamples : newton ? newtonExamples : examples;
+  const defaults = { ...initial, ...choices[0] };
   const title = methods[method];
-  const [fields, setFields] = useState(initial);
+  const [fields, setFields] = useState<Fields>(defaults);
   const [run, setRun] = useState<{
     input: ExperimentInput;
     trace: Calculation;
@@ -291,7 +320,7 @@ export function App() {
 
   useEffect(() => {
     document.title = title + " · Numerical Analysis";
-    void solve(initial);
+    void solve(defaults);
     function outside(e: PointerEvent) {
       if (!picker.current?.contains(e.target as Node)) setOpen(false);
     }
@@ -389,7 +418,7 @@ export function App() {
                 </button>
                 {open && (
                   <div className="dropdown">
-                    {(newton ? newtonExamples : examples).map((ex) => (
+                    {choices.map((ex) => (
                       <button
                         type="button"
                         key={ex.function}
@@ -437,7 +466,7 @@ export function App() {
                 <button
                   type="button"
                   className="outline"
-                  onClick={() => void solve(initial, true)}
+                  onClick={() => void solve(defaults, true)}
                 >
                   <RotateCcw />
                   Reset
@@ -563,7 +592,9 @@ export function App() {
           </p>
           <code>sin, cos, tan, sqrt, abs, exp, ln, log</code>
           <p>Both ln and log are natural logarithms.</p>
-          {newton ? (
+          {secant ? (
+            <SecantGuide />
+          ) : newton ? (
             <NewtonGuide />
           ) : (
             <>
@@ -628,7 +659,13 @@ export function App() {
             the current step. Next breakpoint skips directly to the next stop.
           </p>
           <p>
-            {newton ? (
+            {secant ? (
+              <>
+                Use step, x, fx, xprev, fprev, dx, next or tolerance. Here xprev
+                and fprev are the first point of the current pair. dx is x −
+                xprev.
+              </>
+            ) : newton ? (
               <>
                 Use step, x, fx, dfx, dx, next or tolerance. Here dfx is the
                 slope, dx is the change from the previous x and next is the

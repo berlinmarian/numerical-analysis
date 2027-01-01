@@ -28,7 +28,7 @@ var app = builder.Build();
 if (File.Exists(index))
 {
     app.UseStaticFiles();
-    foreach (var route in new[] { "/", "/methods/bisection", "/methods/newton-raphson" })
+    foreach (var route in new[] { "/", "/methods/bisection", "/methods/newton-raphson", "/methods/secant" })
         app.MapGet(route, () => Results.File(index, "text/html"));
 }
 app.UseRouting();
@@ -55,6 +55,18 @@ api.MapPost("/newton-raphson", (NewtonExperiment input) =>
     try
     {
         return Results.Ok(NewtonRaphson.Run(input));
+    }
+    catch (ArgumentException error)
+    {
+        return Results.BadRequest(new { error = error.Message });
+    }
+});
+
+api.MapPost("/secant", (SecantExperiment input) =>
+{
+    try
+    {
+        return Results.Ok(Secant.Run(input));
     }
     catch (ArgumentException error)
     {

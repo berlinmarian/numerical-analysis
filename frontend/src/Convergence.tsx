@@ -22,7 +22,7 @@ export function Convergence({
   const count = steps.length;
   const current = steps[index];
   const metric =
-    "dfx" in current
+    "next" in current
       ? "|f(x)|"
       : status === "Check continuity"
         ? "Interval radius"

@@ -315,7 +315,15 @@ it.skipIf(!origin)(
       target: { value: "2" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
-    await screen.findByText("Iteration limit");
+    const comparison = await screen.findByLabelText("Experiment comparison");
+    expect(comparison.textContent).toContain(
+      "Stop reasonConvergedIteration limit",
+    );
+    const overview = screen.getByRole("table", {
+      name: "All runs for this function",
+    });
+    expect(overview.querySelectorAll("tbody tr")).toHaveLength(3);
+    expect(overview.textContent).toContain("Iteration limit");
     fireEvent.click(screen.getByLabelText("Close branch"));
     fireEvent.click(screen.getByLabelText("Show step 6"));
     fireEvent.change(screen.getByLabelText("Saved branches"), {
@@ -483,5 +491,72 @@ it.skipIf(!origin)(
     } finally {
       history.replaceState(null, "", "/");
     }
+  },
+);
+
+it.skipIf(!origin)(
+  "continues Secant from the final pair after one update",
+  async () => {
+    history.replaceState(null, "", "/methods/secant");
+    try {
+      render(<App />);
+      await screen.findByText("Converged");
+      fireEvent.change(
+        screen.getByRole("spinbutton", { name: "Max iterations" }),
+        {
+          target: { value: "1" },
+        },
+      );
+      fireEvent.click(screen.getByText("Run calculation"));
+      const diagnosis = await screen.findByLabelText("Run diagnosis");
+      expect(diagnosis.textContent).toContain("Iteration limit · Step 2");
+      fireEvent.click(screen.getByRole("button", { name: "Prepare retry" }));
+      expect(screen.getByLabelText("Branch First value (x₀)")).toHaveProperty(
+        "value",
+        "2",
+      );
+      expect(
+        +(screen.getByLabelText("Branch Second value (x₁)") as HTMLInputElement)
+          .value,
+      ).toBeCloseTo(4 / 3, 14);
+      fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+      const comparison = await screen.findByLabelText("Experiment comparison");
+      expect(comparison.textContent).toContain("Iteration limitConverged");
+      expect(comparison.textContent).toContain("Function evaluations36");
+      expect(
+        screen.getByRole("spinbutton", { name: "Max iterations" }),
+      ).toHaveProperty("value", "1");
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it.skipIf(!origin)(
+  "seeds a Secant branch from a Bisection midpoint and its opposite endpoint",
+  async () => {
+    render(<App />);
+    await screen.findByText("Converged");
+    fireEvent.click(screen.getByText("Branch from step 1"));
+    fireEvent.change(screen.getByLabelText("Branch method"), {
+      target: { value: "secant" },
+    });
+    expect(screen.getByLabelText("Branch First value (x₀)")).toHaveProperty(
+      "value",
+      "2",
+    );
+    expect(screen.getByLabelText("Branch Second value (x₁)")).toHaveProperty(
+      "value",
+      "1.5",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Run branch" }));
+    const panel = await screen.findByLabelText("Experiment comparison");
+    expect(panel.textContent).toContain("ConvergedConverged");
+    const curves = Array.from(
+      panel.querySelectorAll("polyline"),
+      (line) => line.getAttribute("points")!.split(" ")[0],
+    );
+    expect(curves).toHaveLength(2);
+    expect(curves[0]).toBe(curves[1]);
   },
 );

@@ -149,7 +149,9 @@
   content: "Source";
   float: left;
   margin-right: 8px;
-  font: 13px "IBM Plex Sans", sans-serif;
+  font:
+    13px "IBM Plex Sans",
+    sans-serif;
   color: var(--sub);
 }
 .comparison .long-start dd:last-child::before {
@@ -290,5 +292,66 @@
   }
   .diagnosis-actions button {
     flex: 1;
+  }
+}
+.overview {
+  border-top: 1px solid var(--line);
+  padding: 16px;
+}
+.overview table {
+  table-layout: auto;
+  white-space: nowrap;
+}
+.overview :is(th, td) {
+  padding: 9px 10px;
+}
+.overview td:nth-child(2),
+.overview td:nth-child(5) {
+  font-family: "IBM Plex Sans", sans-serif;
+}
+.overview tr {
+  cursor: default;
+}
+@media (max-width: 920px) {
+  .overview table,
+  .overview tbody {
+    display: block;
+    min-width: 0;
+    white-space: normal;
+  }
+  .overview thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .overview tbody tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    padding: 8px 10px;
+    border-top: 1px solid var(--line);
+  }
+  .overview td {
+    padding: 3px 0;
+    width: auto;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .overview td:nth-child(-n + 2) {
+    font-weight: 600;
+    padding-bottom: 7px;
+  }
+  .overview td[data-label] {
+    grid-column: 1/-1;
+  }
+  .overview td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    color: var(--sub);
+    font:
+      13px "IBM Plex Sans",
+      sans-serif;
+    padding-right: 12px;
   }
 }

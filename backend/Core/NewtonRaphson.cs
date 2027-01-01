@@ -2,7 +2,7 @@ namespace NumericalAnalysis;
 
 public record NewtonExperiment(string Function, double X0, double Tolerance, int Limit);
 public record NewtonStep(double X, double Fx, double? Dfx, double? Next);
-public record NewtonTrace(string Status, NewtonStep[] Steps);
+public record NewtonTrace(string Status, NewtonStep[] Steps, int Evaluations);
 
 public static class NewtonRaphson
 {
@@ -17,7 +17,8 @@ public static class NewtonRaphson
         var evaluate = Expression.Differentiate(expression);
         List<NewtonStep> steps = [];
         HashSet<double> visited = [];
-        NewtonTrace Stop(string reason) => new(reason, [.. steps]);
+        var evaluations = 1;
+        NewtonTrace Stop(string reason) => new(reason, [.. steps], evaluations);
 
         // Each row represents an evaluated point, including the initial and final points.
         var point = evaluate(x);
@@ -38,6 +39,7 @@ public static class NewtonRaphson
             var next = x - fx / slope;
             if (!double.IsFinite(next) || Math.Abs(next) > 1e12) return Stop("Range limit");
             if (next == x) return Stop("Precision limit");
+            evaluations++;
             point = evaluate(next);
             if (!double.IsFinite(point.Value)) return Stop("Domain error");
             steps[^1] = step with { Next = next };

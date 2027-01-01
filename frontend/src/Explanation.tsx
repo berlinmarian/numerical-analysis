@@ -1,6 +1,7 @@
+import { SecantExplanation } from "./Secant";
 import { NewtonExplanation } from "./Newton";
 import { Formula } from "./Formula";
-import { format, type Step, type NewtonStep } from "./model";
+import { format, type SolverStep } from "./model";
 
 function number(n: number) {
   const [base, power] = String(n).split("e");
@@ -27,12 +28,21 @@ export function Explanation({
   index,
   tolerance,
 }: {
-  step: Step | NewtonStep;
-  next?: Step | NewtonStep;
+  step: SolverStep;
+  next?: SolverStep;
   status: string;
   index: number;
   tolerance: number;
 }) {
+  if ("previousX" in step)
+    return (
+      <SecantExplanation
+        step={step}
+        index={index}
+        status={status}
+        tolerance={tolerance}
+      />
+    );
   if ("dfx" in step)
     return (
       <NewtonExplanation

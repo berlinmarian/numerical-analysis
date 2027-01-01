@@ -1,6 +1,6 @@
 # Numerical Analysis
 
-Explore root finding with **Bisection Method** and **Newton-Raphson Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
+Explore root finding with **Bisection Method**, **Newton-Raphson Method** and **Secant Method**. Open the methods menu at the top left to switch experiments. Play the trace or select a table row to see its geometry. The summary always describes the final result. Export CSV preserves unrounded values.
 
 ## Inspect Bisection Method
 
@@ -22,6 +22,17 @@ With `x^3 - 4*x + 1` at x₀ = 2, the first slope is 8 and the next estimate is 
 - Try `x^2 + 1` from 0. The horizontal tangent produces **Zero derivative**. An undefined or non-finite derivative stops the run as **Undefined slope**.
 - Accepted estimates must stay within ±10¹². A step outside this range, an invalid function value, a rounded-away update or the iteration limit stops the trace at the last evaluated point.
 
+## Inspect Secant Method
+
+Open [Secant Method](http://127.0.0.1:5173/methods/secant). The default experiment uses `x^2 - 2` with x₀ = 1 and x₁ = 2. The square marks the previous point, the solid circle marks the current point and the hollow circle marks the next estimate. **Follow secant** keeps the pair and the intersection in view.
+
+The dashed line through (1, −1) and (2, 2) crosses the x-axis at 4/3. Each update keeps the current point and replaces the older one with a newly evaluated estimate. The next pair is (2, 4/3).
+
+- Step 1 shows the starting pair. If the first point already satisfies the tolerance, the solver returns immediately after one evaluation. Otherwise each accepted update adds one row. With ε = 0.000001 the example takes 5 updates and 7 function evaluations.
+- **Convergence** plots |f(x)| at the current point. The solver stops when |f(x)| ≤ ε. Starting values must be distinct and within ±10¹². They can have function values of the same sign.
+- Try `x^2 + 1` from −1 and 1. Both heights are 2, so the secant is horizontal. **Zero denominator** stops the solver. **Prepare retry** leaves the second value open for review. This particular function has no real root.
+- A repeated ordered pair indicates a cycle. An intersection outside the supported range, an undefined function value, rounding to either point, or the iteration limit can also stop the run.
+
 ## Numerical debugger
 
 Open **Debugger** after a calculation to compare the previous and current values. The debugger controls playback of the recorded trace. The solver has already finished, so breakpoints leave the result and CSV unchanged.
@@ -34,6 +45,7 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 - Enter one comparison using `<`, `<=`, `==`, `!=`, `>=` or `>`. Compare a variable to a number or another variable, for example `width < 1e-3` or `bound <= tolerance`.
 - Both methods expose `step`, `x`, `fx` and `tolerance`. Use `abs(...)` for magnitude and `prev.` for the previous step. Comparisons with missing values are false.
 - Bisection adds `a`, `b`, `fa`, `fb`, `width` and `bound`. Newton-Raphson adds `dfx` (slope), `dx` (change from the previous x) and `next` (accepted next x). Try `abs(dx) > 0.1` in the default Newton-Raphson example to stop at step 2.
+- Secant adds `xprev`, `fprev`, `dx` and `next`. The first two refer to the older point in the current pair. `prev.fx` reads the preceding row. Try `xprev == 2` in the default Secant example.
 - A condition stops playback when it becomes true. It must become false and then true again to trigger another stop. Closing the debugger suspends breakpoints. Recalculating reuses them. **Reset** clears them.
 
 ## Branch and compare experiments
@@ -44,6 +56,10 @@ Try the default Bisection example. Select `abs(fx) > abs(prev.fx)`, click **Add*
 4. Click the comparison graph or move the offset slider. Offset 0 pairs the selected source point with the first evaluated branch point. Both curves use |f(x)| on a shared logarithmic scale. A zero residual has its own row. Each curve ends at its own last point.
 
 The function stays fixed. A Bisection branch starts with the selected bracket. When switching from Newton-Raphson to Bisection, the form suggests bounds only if a neighboring estimate has the opposite sign or one point is a root. Otherwise enter a suitable interval. Check continuity before using a sign change.
+
+To compare all three methods, start at step 1 of the default Secant example. Run a Bisection branch with [1, 2], then a Newton-Raphson branch from 2. **All runs** appears under the comparison after the second branch. It shows full totals for the source and all saved branches. A branch into Secant uses the selected point as x₁ and proposes a distinct companion when available.
+
+**Function evaluations** counts calls made by the solver, including starting values and failed domain evaluations. Plot samples are excluded. Newton-Raphson computes the function and derivative in one combined call. Counts describe how many calls were made. Their computational costs can differ.
 
 Each successful **Run branch** adds a separate entry to **Saved branches**, including its origin step and inputs. Closing the panel keeps these runs in memory. Editing the source, running a new example, rerunning or resetting asks for confirmation before clearing them. Cancel keeps the source, branches and breakpoints. The page also requests a browser warning on navigation or reload while branches exist. Browsers can suppress this warning. Leaving the page can lose your work.
 
@@ -86,8 +102,8 @@ Use `x^3 - 4*x + 1` on [1, 2] with tolerance 0.000001. At step 4 the midpoint of
 
 ## Development
 
-- `backend/Core` contains the expression parser, automatic differentiation and both solvers. It has no web dependencies.
-- `backend/Api` exposes POST /api/bisection and POST /api/newton-raphson for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
+- `backend/Core` contains the expression parser, automatic differentiation and all three solvers. It has no web dependencies.
+- `backend/Api` exposes POST /api/bisection, POST /api/newton-raphson and POST /api/secant for traces, POST /api/preview for the formula and POST /api/plot for curve samples.
 - `frontend/src` contains the React form, SVG plot, playback controls and result table. Experiments are held in memory.
 
 ```sh
@@ -107,7 +123,7 @@ npm --prefix frontend run build:local
 dotnet backend/Api/bin/Release/net10.0/Api.dll --urls http://127.0.0.1:5081
 ```
 
-ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). Both method URLs support direct navigation and reload. `GET /health` returns a JSON status. The four API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
+ASP.NET Core serves the compiled React files and API on [the same origin](http://127.0.0.1:5081). All three method URLs support direct navigation and reload. `GET /health` returns a JSON status. The five API endpoints share a fixed window of 120 requests per client IP every 10 seconds. Excess requests return HTTP 429. Revisit client IP handling and limits when choosing a hosting provider or reverse proxy.
 
 The source and branch calculations use `experimentInput` in `frontend/src/model.ts`. Version 1 records the method, expression, tolerance, iteration limit and the active method's starting parameters. Playback, results and inactive form fields stay outside this input. No experiment is persisted.
 

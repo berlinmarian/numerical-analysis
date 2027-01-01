@@ -11,11 +11,14 @@ function summary(run: Branch, start: number) {
     Start:
       method === "bisection"
         ? "[" + fields.a + ", " + fields.b + "]"
-        : "x₀ = " + fields.x0,
+        : method === "secant"
+          ? "(" + fields.x0 + ", " + fields.x1 + ")"
+          : "x₀ = " + fields.x0,
     Tolerance: fields.tolerance,
     "Max iterations": fields.limit,
     "Stop reason": trace.status,
     "Total iterations": iterations(trace),
+    "Function evaluations": trace.evaluations ?? "—",
     "Steps after fork": trace.steps.length - start - 1,
     "Final x": format(last.x, 11),
     "Final |f(x)|": format(Math.abs(last.fx), 10),
@@ -115,9 +118,10 @@ export function Comparison({
           ))}
         </dl>
         <p>
-          Only the source total includes steps before the fork. Bisection counts
-          midpoint evaluations. Newton-Raphson counts updates after the initial
-          point.
+          Totals cover each full run. Bisection counts midpoints. Newton-Raphson
+          and Secant count accepted updates. Evaluations include starting values
+          and failed calls. A Newton value and its derivative use one combined
+          call.
         </p>
       </div>
       <div>
@@ -220,8 +224,69 @@ export function Comparison({
         <p>
           Offset 0 aligns source step {stepNumber(source.trace, source.from)}{" "}
           with the first branch point. Both lines show |f(x)|. Bisection tests
-          its error bound along x, while Newton-Raphson tests |f(x)|.
+          its error bound along x. Newton-Raphson and Secant test |f(x)|.
         </p>
+      </div>
+    </section>
+  );
+}
+
+export function RunOverview({
+  source,
+  saved,
+  active,
+}: {
+  source: Branch;
+  saved: Branch[];
+  active?: number;
+}) {
+  return (
+    <section className="overview" aria-label="All runs">
+      <h3>All runs</h3>
+      <div className="scroll" tabIndex={0}>
+        <table aria-label="All runs for this function">
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th>Method</th>
+              <th>Start</th>
+              <th>Tolerance</th>
+              <th>Stop reason</th>
+              <th>Iterations</th>
+              <th>Evaluations</th>
+              <th>Final x</th>
+              <th>Final |f(x)|</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[source, ...saved].map((run, i) => {
+              const row = summary(run, 0);
+              const last = run.trace.steps.at(-1)!;
+              return (
+                <tr key={i} aria-current={i - 1 === active}>
+                  <td>{i === 0 ? "Source" : "#" + i}</td>
+                  <td>{row.Method}</td>
+                  <td data-label="Start">{row.Start}</td>
+                  <td data-label="Tolerance">{row.Tolerance}</td>
+                  <td data-label="Stop reason">{row["Stop reason"]}</td>
+                  <td data-label="Iterations">{row["Total iterations"]}</td>
+                  <td data-label="Evaluations">
+                    {row["Function evaluations"]}
+                  </td>
+                  <td data-label="Final x" title={String(last.x)}>
+                    {row["Final x"]}
+                  </td>
+                  <td
+                    data-label="Final |f(x)|"
+                    title={String(Math.abs(last.fx))}
+                  >
+                    {row["Final |f(x)|"]}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );

@@ -18,6 +18,7 @@ export const examples = [
 export const initial = {
   ...examples[0],
   x0: "2",
+  x1: "1",
   tolerance: "0.000001",
   limit: "100",
 };
@@ -58,7 +59,19 @@ export type NewtonStep = {
   dfx: number | null;
   next: number | null;
 };
-export type Calculation = Trace | { steps: NewtonStep[]; status: string };
+export type SecantStep = {
+  previousX: number | null;
+  previousFx: number | null;
+  x: number;
+  fx: number;
+  next: number | null;
+};
+export type SolverStep = Step | NewtonStep | SecantStep;
+export type Calculation = {
+  steps: Step[] | NewtonStep[] | SecantStep[];
+  status: string;
+  evaluations?: number;
+};
 export const newtonExamples = [
   { function: "x^3 - 4*x + 1", x0: "2" },
   { function: "cos(x) - x", x0: "1" },
@@ -67,16 +80,26 @@ export const newtonExamples = [
   { function: "x^2 + 1", x0: "0" },
 ];
 
-export function measure(step: Step | NewtonStep) {
+export const secantExamples = [
+  { function: "x^2 - 2", x0: "1", x1: "2" },
+  { function: "cos(x) - x", x0: "0", x1: "1" },
+  { function: "x^3 - 4*x + 1", x0: "1", x1: "2" },
+  { function: "x^2 + 1", x0: "-1", x1: "1" },
+  { function: "log(x)", x0: "4", x1: "5" },
+];
+
+export function measure(step: SolverStep) {
   return "bound" in step ? step.bound : Math.abs(step.fx);
 }
 
 export const methods = {
   bisection: "Bisection Method",
   "newton-raphson": "Newton-Raphson Method",
+  secant: "Secant Method",
 };
 export const labels = {
   x0: "Starting value (x₀)",
+  x1: "Second value (x₁)",
   a: "Lower bound (a)",
   b: "Upper bound (b)",
   tolerance: "Tolerance (ε)",
@@ -90,6 +113,12 @@ export function experimentInput(method: Method, values: Fields) {
     tolerance: +values.tolerance,
     limit: +values.limit,
   };
+  if (method === "secant")
+    return {
+      version: 1,
+      method,
+      parameters: { ...common, x0: +values.x0, x1: +values.x1 },
+    } as const;
   return method === "newton-raphson"
     ? ({
         version: 1,
@@ -111,7 +140,7 @@ export function calculate(input: ExperimentInput, signal?: AbortSignal) {
 
 export function iterations(trace: Calculation) {
   if (trace.status === "Endpoint root") return 0;
-  return trace.steps.length - ("dfx" in trace.steps[0] ? 1 : 0);
+  return trace.steps.length - ("next" in trace.steps[0] ? 1 : 0);
 }
 
 export function isSuccess(status: string) {

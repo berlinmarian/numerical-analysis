@@ -9,24 +9,20 @@ import {
   StepForward,
   X,
 } from "lucide-react";
-import {
-  parseCondition,
-  newtonWatched,
-  watched,
-  type Breakpoint,
-} from "./breakpoints";
+import { parseCondition, variablesFor, type Breakpoint } from "./breakpoints";
 import type { Playback } from "./usePlayback";
 
 function BreakpointEditor({ playback }: { playback: Playback }) {
   const { rules, updateRules, breakpoints, index, select, frames } = playback;
   const newton = "dfx" in frames[0];
+  const secant = "xprev" in frames[0];
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => setError(""), [rules]);
   function add() {
     const condition = draft.trim().toLowerCase();
-    if (!parseCondition(condition, newton)) {
+    if (!parseCondition(condition, variablesFor(frames[0]))) {
       setError(
         "Enter one comparison, for example step == 4 or abs(fx) < 0.01.",
       );
@@ -94,7 +90,7 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
         {[
           "step == 4",
           newton ? "abs(dfx) < 0.0001" : "abs(fx) < 0.01",
-          ...(newton ? ["abs(dx) > 10"] : []),
+          ...(newton ? ["abs(dx) > 10"] : secant ? ["abs(dx) < 0.01"] : []),
           "abs(fx) > abs(prev.fx)",
         ].map((example) => (
           <button
@@ -113,6 +109,8 @@ function BreakpointEditor({ playback }: { playback: Playback }) {
         Playback pauses when a condition becomes true. Use a variable, a
         comparison and a number or variable. Prefix a variable with{" "}
         <code>prev.</code> for the previous step.{" "}
+        {secant &&
+          "Use xprev and fprev for the first point of this pair. dx is x − xprev."}
         {newton &&
           "Use dfx for the slope and dx for the change from the previous x."}
       </p>
@@ -276,7 +274,7 @@ export function Debugger({
               <dd>Previous</dd>
               <dd>Current</dd>
             </div>
-            {("dfx" in current ? newtonWatched : watched).map((name) => (
+            {variablesFor(current).map((name) => (
               <div key={name}>
                 <dt>{name}</dt>
                 <dd>{previous?.[name] ?? "—"}</dd>

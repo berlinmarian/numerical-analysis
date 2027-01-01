@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseCondition, stopsFor, variables } from "./breakpoints";
+import {
+  newtonWatched,
+  parseCondition,
+  stopsFor,
+  variables,
+} from "./breakpoints";
 import type { Trace } from "./model";
 
 const trace: Trace = {
@@ -80,5 +85,5 @@ it("matches Newton variables only when present and keeps missing values distinct
   expect(stopsFor("prev.next == x", points)).toEqual([1]);
   expect(stopsFor("next != 0", points)).toEqual([]);
   expect(stopsFor("abs(dx) > 0.5", points)).toEqual([1]);
-  expect(parseCondition("width > 1", true)).toBeUndefined();
+  expect(parseCondition("width > 1", newtonWatched)).toBeUndefined();
 });

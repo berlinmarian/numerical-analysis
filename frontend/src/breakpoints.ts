@@ -8,6 +8,19 @@ export function variables(
   tolerance: number,
 ) {
   const current = trace.steps[index];
+  if ("previousX" in current) {
+    const { x, fx, previousX, previousFx, next } = current;
+    return {
+      step: index + 1,
+      x,
+      fx,
+      xprev: previousX ?? undefined,
+      fprev: previousFx ?? undefined,
+      next: next ?? undefined,
+      dx: previousX === null ? undefined : x - previousX,
+      tolerance,
+    };
+  }
   if ("dfx" in current) {
     const { x, fx, dfx, next } = current;
     return {
@@ -56,6 +69,22 @@ export const newtonWatched = [
   "dx",
   "tolerance",
 ] as const;
+const secantWatched = [
+  "xprev",
+  "fprev",
+  "x",
+  "fx",
+  "next",
+  "dx",
+  "tolerance",
+] as const;
+export function variablesFor(frame: Values) {
+  return "xprev" in frame
+    ? secantWatched
+    : "dfx" in frame
+      ? newtonWatched
+      : watched;
+}
 type Name = keyof Values;
 
 // A single comparison over recorded values. Never execute text as JavaScript.
@@ -89,13 +118,16 @@ const comparisons: Record<string, (a: number, b: number) => boolean> = {
   "!=": (a, b) => a !== b,
 };
 
-export function parseCondition(input: string, newton = false) {
+export function parseCondition(
+  input: string,
+  names: readonly Name[] = watched,
+) {
   const match = /^([^=<>!]+)(==|!=|<=|>=|<|>)([^=<>!]+)$/.exec(
     input.trim().toLowerCase(),
   );
   if (!match) return;
   const [, lhs, op, rhs] = match;
-  const allowed: Name[] = ["step", ...(newton ? newtonWatched : watched)];
+  const allowed: Name[] = ["step", ...names];
   const left = operand(lhs.trim(), false, allowed);
   const right = operand(rhs.trim(), true, allowed);
   if (!left || !right) return;
@@ -110,7 +142,7 @@ export function parseCondition(input: string, newton = false) {
 export function stopsFor(condition: string, frames: Values[]) {
   const matches = parseCondition(
     condition,
-    !!frames.length && "dfx" in frames[0],
+    frames.length ? variablesFor(frames[0]) : watched,
   );
   const stops: number[] = [];
   let inside = false;

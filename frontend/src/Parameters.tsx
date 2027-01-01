@@ -14,24 +14,30 @@ export function Parameters({
   prefix?: string;
 }) {
   const inputs: Key[] =
-    method === "newton-raphson"
-      ? ["x0", "tolerance", "limit"]
-      : ["a", "b", "tolerance", "limit"];
+    method === "secant"
+      ? ["x0", "x1", "tolerance", "limit"]
+      : method === "newton-raphson"
+        ? ["x0", "tolerance", "limit"]
+        : ["a", "b", "tolerance", "limit"];
   const wideBounds = Math.max(fields.a.length, fields.b.length) > 12;
+  const widePair = Math.max(fields.x0.length, fields.x1.length) > 12;
   const fullWidth = {
-    x0: true,
+    x0: method !== "secant" || widePair,
+    x1: widePair,
     a: wideBounds,
     b: wideBounds,
     tolerance: fields.tolerance.length > 12,
     limit: fields.tolerance.length > 12,
   };
+  const name = (k: Key) =>
+    method === "secant" && k === "x0" ? "First value (x₀)" : labels[k];
   return inputs.map((k) => (
     <label key={k} className={fullWidth[k] ? "wide-parameter" : undefined}>
-      {labels[k]}
+      {name(k)}
       <input
         required
         type="number"
-        aria-label={prefix + labels[k]}
+        aria-label={prefix + name(k)}
         step={k === "limit" ? 1 : "any"}
         min={k === "limit" ? 1 : undefined}
         max={k === "limit" ? 500 : undefined}

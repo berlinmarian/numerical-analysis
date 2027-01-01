@@ -54,6 +54,60 @@ export function diagnose(
     }
     return;
   }
+  if ("previousX" in last) {
+    const { previousX, previousFx } = last;
+    switch (status) {
+      case "Zero denominator":
+        return {
+          evidence: `f(${previousX}) = f(${x}) = ${fx}. The secant is horizontal and the denominator is zero.`,
+          advice:
+            "Choose a second value with a different function value. Check that a real root exists.",
+          changes: { x1: "" },
+        };
+      case "Cycle detected": {
+        const cycleStart = steps.findIndex(
+          (s) => "previousX" in s && s.previousX === previousX && s.x === x,
+        );
+        return {
+          cycleStart,
+          evidence: `The pair (${previousX}, ${x}) repeats step ${cycleStart + 1}.`,
+          advice: "Change the second value to leave the repeating sequence.",
+          changes: { x1: "" },
+        };
+      }
+      case "Domain error":
+      case "Range limit":
+        return {
+          evidence:
+            status === "Domain error"
+              ? "The secant reached a point where f(x) is undefined or overflows."
+              : "The next estimate is non-finite or outside ±10¹².",
+          advice:
+            "Choose two new values near the root, within a continuous part of the domain.",
+          changes: { x0: "", x1: "" },
+        };
+      case "Precision limit":
+        return {
+          evidence: `The intersection rounds to one of the two points. |f(x)| = ${residual} exceeds ε = ${tolerance}.`,
+          advice:
+            "Check the required accuracy before entering a new tolerance or choose another pair.",
+          changes: { tolerance: "" },
+        };
+      case "Iteration limit": {
+        const improving =
+          previousFx !== null && residual < Math.abs(previousFx);
+        const limit = Math.min(500, Math.max(10, +fields.limit * 2));
+        return {
+          evidence: `After ${steps.length - 1} accepted updates, |f(x)| = ${residual} still exceeds ε = ${tolerance}.`,
+          advice: improving
+            ? `The residual decreased. Continue from the last pair for up to ${limit} more updates.`
+            : "The last update did not reduce the residual. Try another second value.",
+          changes: improving ? { limit: String(limit) } : { x1: "" },
+        };
+      }
+    }
+    return;
+  }
   const previous = steps[steps.length - 2];
   const { dfx } = last;
   switch (status) {

@@ -40,8 +40,8 @@ function ticks(min: number, max: number, count: number) {
   );
 }
 
-// Clip to the viewport in pixel space so steep tangents keep their slope.
-function tangentPath(
+// Clip to the viewport in pixel space so steep lines keep their slope.
+function linePath(
   x: number,
   y: number,
   w: number,
@@ -81,12 +81,22 @@ export function Plot({
   const first = steps[0],
     step = steps[index];
   const newton = "dfx" in step;
-  const followLabel = newton ? "Follow tangent" : "Follow interval";
+  const secant = "previousX" in step;
+  const slope = newton
+    ? step.dfx
+    : secant && step.previousX !== null && step.previousFx !== null
+      ? (step.fx - step.previousFx) / (step.x - step.previousX)
+      : null;
+  const followLabel = secant
+    ? "Follow secant"
+    : newton
+      ? "Follow tangent"
+      : "Follow interval";
   const [zoom, setZoom] = useState(0);
   const [track, setTrack] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
   const color = stepColor(index);
-  const tangentColor = color === intervalColors[0] ? "#00547e" : color;
+  const lineColor = color === intervalColors[0] ? "#00547e" : color;
   const [convergence, setConvergence] = useState(false);
   const [hover, setHover] = useState<number>();
   const [size, setSize] = useState({ width: 640, height: 300 });
@@ -112,13 +122,18 @@ export function Plot({
     scale = track ? step.b - step.a : 3 * span;
   } else {
     const points = steps.map((s) => s.x);
+    if ("previousX" in first && first.previousX !== null)
+      points.push(first.previousX);
     const left = Math.min(...points),
       right = Math.max(...points);
     const next = "next" in step ? step.next : null;
     const other = next ?? steps[index - 1]?.x ?? step.x;
+    const pair = secant ? (step.previousX ?? step.x) : step.x;
+    const low = Math.min(step.x, other, pair);
+    const high = Math.max(step.x, other, pair);
     const width = right - left || Math.max(1, Math.abs(step.x) * 0.5);
-    center = track ? (step.x + other) / 2 : focus ? step.x : (left + right) / 2;
-    scale = track ? Math.abs(other - step.x) || width : width * 1.35;
+    center = track ? (low + high) / 2 : focus ? step.x : (left + right) / 2;
+    scale = track ? high - low || width : width * 1.35;
   }
   const radius = Math.max(scale * 2 ** -zoom, 1e-300, 1e-13 * Math.abs(center));
   const min = center - radius,
@@ -147,7 +162,8 @@ export function Plot({
     Math.max(
       1e-300,
       peak * 1.47,
-      Math.abs(focus || newton ? step.fx : first.fx) * 1.25,
+      Math.abs(focus || "next" in step ? step.fx : first.fx) * 1.25,
+      secant ? Math.abs(step.previousFx ?? 0) * 1.25 : 0,
     ),
   );
   const X = (x: number) => w * ((x - min) / (max - min));
@@ -178,6 +194,19 @@ export function Plot({
   const x = X(step.x),
     y = Y(step.fx);
   const single = steps.length === 1;
+  const past = showPrevious
+    ? steps.slice(0, index).map((point, i) => ({ x: point.x, fx: point.fx, i }))
+    : [];
+  if (
+    secant &&
+    showPrevious &&
+    index &&
+    "previousX" in first &&
+    first.previousX !== null &&
+    first.previousFx !== null
+  ) {
+    past.unshift({ x: first.previousX, fx: first.previousFx, i: -1 });
+  }
   const hovered = hover === undefined ? null : samples[hover];
   const endpoint = trace.status === "Endpoint root";
   return (
@@ -260,14 +289,23 @@ export function Plot({
               height="100%"
               role="img"
               aria-label={
-                newton
+                secant
                   ? fn +
-                    " at x = " +
-                    step.x +
-                    ", slope " +
-                    (step.dfx ?? "undefined") +
+                    (step.previousX === null
+                      ? " at x = " + step.x
+                      : ", secant through x = " +
+                        step.previousX +
+                        " and x = " +
+                        step.x) +
                     (step.next !== null ? ", next x = " + step.next : "")
-                  : fn + " on [" + step.a + ", " + step.b + "]"
+                  : newton
+                    ? fn +
+                      " at x = " +
+                      step.x +
+                      ", slope " +
+                      (step.dfx ?? "undefined") +
+                      (step.next !== null ? ", next x = " + step.next : "")
+                    : fn + " on [" + step.a + ", " + step.b + "]"
               }
               onPointerMove={(e) =>
                 setHover(
@@ -295,7 +333,7 @@ export function Plot({
                   <path key={i} d={`M0 ${Y(v)}H${w}`} />
                 ))}
               </g>
-              {!newton && (
+              {"a" in step && (
                 <rect
                   x={X(step.a)}
                   y="0"
@@ -338,12 +376,12 @@ export function Plot({
               <text x={w - 14} y={h / 2 - 8} className="axis">
                 {offset ? "Δx" : "x"}
               </text>
-              {axisY < w - 24 && (
+              {axisY < w - 24 && (!secant || axisY > 310) && (
                 <text x={axisY + 8} y={16} className="axis">
                   y
                 </text>
               )}
-              {!newton &&
+              {"a" in step &&
                 [step.a, step.b].map((v, i) => (
                   <g key={i}>
                     <path
@@ -372,14 +410,36 @@ export function Plot({
                 strokeLinejoin="round"
                 d={path}
               />
-              {newton && step.dfx !== null && (
-                <g stroke={tangentColor} strokeWidth="2">
-                  <title>Tangent at x = {step.x}</title>
+              {"next" in step && slope !== null && (
+                <g stroke={lineColor} strokeWidth="2">
+                  <title>
+                    {secant
+                      ? "Secant through x = " +
+                        step.previousX +
+                        " and x = " +
+                        step.x
+                      : "Tangent at x = " + step.x}
+                  </title>
                   <path
                     fill="none"
                     strokeDasharray="7 4"
-                    d={tangentPath(x, y, w, h, step.dfx, radius, extent)}
+                    d={linePath(x, y, w, h, slope, radius, extent)}
                   />
+                  {secant &&
+                    step.previousX !== null &&
+                    step.previousFx !== null && (
+                      <rect
+                        x={X(step.previousX) - 4.5}
+                        y={Y(step.previousFx) - 4.5}
+                        width="9"
+                        height="9"
+                        fill="white"
+                      >
+                        <title>
+                          Previous point · ({step.previousX}, {step.previousFx})
+                        </title>
+                      </rect>
+                    )}
                   {step.next !== null && (
                     <circle cx={X(step.next)} cy={Y(0)} r="5" fill="white">
                       <title>Next x = {step.next}</title>
@@ -407,30 +467,32 @@ export function Plot({
                   />
                 </g>
               )}
-              {showPrevious &&
-                steps.slice(0, index).map((previous, i) => {
-                  if (
-                    previous.x < min ||
-                    previous.x > max ||
-                    Math.abs(previous.fx) > extent
-                  )
-                    return null;
-                  return (
-                    <circle
-                      key={i}
-                      cx={X(previous.x)}
-                      cy={Y(previous.fx)}
-                      r="4"
-                      fill="none"
-                      stroke={stepColor(i)}
-                      strokeWidth="2"
-                    >
-                      <title>
-                        Step {i + 1} · ({previous.x}, {previous.fx})
-                      </title>
-                    </circle>
-                  );
-                })}
+              {past.map((previous) => {
+                const i = previous.i;
+                if (secant && i === index - 1) return null;
+                if (
+                  previous.x < min ||
+                  previous.x > max ||
+                  Math.abs(previous.fx) > extent
+                )
+                  return null;
+                return (
+                  <circle
+                    key={i}
+                    cx={X(previous.x)}
+                    cy={Y(previous.fx)}
+                    r="4"
+                    fill="none"
+                    stroke={stepColor(Math.max(0, i))}
+                    strokeWidth="2"
+                  >
+                    <title>
+                      {i < 0 ? "First value" : "Step " + (i + 1)} · (
+                      {previous.x}, {previous.fx})
+                    </title>
+                  </circle>
+                );
+              })}
               <circle cx={x} cy={y} r="7.5" fill={color} />
               <circle
                 cx={x}
@@ -456,15 +518,15 @@ export function Plot({
             ) : (
               <div className="legend">
                 <span>f(x)</span>
-                {newton ? (
-                  step.dfx !== null && (
+                {"next" in step ? (
+                  slope !== null && (
                     <span className="interval-key">
                       <i
                         className="tangent-key"
                         aria-hidden="true"
-                        style={{ color: tangentColor }}
+                        style={{ color: lineColor }}
                       />
-                      Tangent
+                      {secant ? "Secant" : "Tangent"}
                     </span>
                   )
                 ) : (
@@ -473,8 +535,18 @@ export function Plot({
                     Interval
                   </span>
                 )}
+                {secant && step.previousX !== null && (
+                  <span className="interval-key">
+                    <i className="pair-key" style={{ color: lineColor }} />
+                    Previous x
+                  </span>
+                )}
                 <span>
-                  {newton ? "Current x" : endpoint ? "Root" : "Midpoint"}
+                  {"next" in step
+                    ? "Current x"
+                    : endpoint
+                      ? "Root"
+                      : "Midpoint"}
                 </span>
               </div>
             )}

@@ -155,3 +155,111 @@ test("preserves a narrow bracket at the last step", async ({ page }, info) => {
     .locator(".branch-panel")
     .screenshot({ path: info.outputPath("precision.png") });
 });
+
+test("explores a secant and compares all three solvers", async ({
+  page,
+}, info) => {
+  await page.goto("/methods/secant");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const result = page.getByLabel("Final result");
+  await expect(result).toContainText("Converged");
+  await expect(result).toContainText("Iterations5");
+  await expect(page.locator(".evaluations")).toContainText("evaluations · 7");
+  await expect(
+    page.getByRole("img", {
+      name: /secant through x = 1 and x = 2, next x = 1.333/,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.plot .graph svg path[stroke-width="2.8"]'),
+  ).toHaveAttribute("d", /^M/);
+  await expect(page.locator("#preview .katex")).toBeVisible();
+  await checkLayout(page);
+  await page
+    .locator(".work")
+    .screenshot({ path: info.outputPath("secant.png") });
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+    "download",
+    "secant.csv",
+  );
+  await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(
+    "href",
+    /previous_x%2Cprevious_fx/,
+  );
+  await button("Follow secant").click();
+  await button("Debugger").click();
+  await page.getByLabel("Breakpoint condition").fill("xprev == 2");
+  await button("Add breakpoint").click();
+  await button("Next breakpoint").click();
+  await expect(page.getByLabel("Iteration", { exact: true })).toHaveValue("2");
+  await expect(page.getByLabel("Step explanation")).toContainText(
+    "Step 2 · Secant",
+  );
+  await button("Convergence").click();
+  await expect(
+    page.getByRole("img", { name: /by iteration, step 2/ }),
+  ).toBeVisible();
+  await button("Restart").click();
+  await button("Branch from step 1").click();
+  const method = page.getByLabel("Branch method");
+  await expect(page.getByLabel("Branch First value (x₀)")).toHaveValue("1");
+  await expect(page.getByLabel("Branch Second value (x₁)")).toHaveValue("2");
+  await method.selectOption("bisection");
+  await expect(page.getByLabel("Branch Lower bound (a)")).toHaveValue("1");
+  await expect(page.getByLabel("Branch Upper bound (b)")).toHaveValue("2");
+  await button("Run branch").click();
+  await expect(page.getByLabel("Experiment comparison")).toContainText(
+    "Function evaluations722",
+  );
+  await method.selectOption("newton-raphson");
+  await expect(page.getByLabel("Branch Starting value (x₀)")).toHaveValue("2");
+  await button("Run branch").click();
+  const runs = page.getByRole("table", { name: "All runs for this function" });
+  await expect(runs.getByRole("row")).toHaveCount(4);
+  for (const [name, count] of [
+    ["Secant", "7"],
+    ["Bisection", "22"],
+    ["Newton-Raphson", "5"],
+  ]) {
+    const row = runs.getByRole("row").filter({ hasText: name });
+    await expect(row.getByRole("cell").nth(6)).toHaveText(count);
+  }
+  await checkLayout(page);
+  await page
+    .locator(".overview")
+    .screenshot({ path: info.outputPath("all-runs.png") });
+});
+
+test("diagnoses a horizontal secant and opens an editable retry", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open methods").click();
+  await page.getByRole("link", { name: "Secant Method" }).click();
+  await expect(page.getByLabel("Final result")).toContainText("Converged");
+  await button("Examples").click();
+  await button("x^2 + 1").click();
+  await expect(page.getByLabel("Run diagnosis")).toContainText(
+    "Zero denominator",
+  );
+  await expect(page.getByLabel("Final result")).toContainText("Iterations0");
+  await expect(button("Play iterations")).toBeDisabled();
+  await expect(
+    page.locator('.plot .graph svg path[stroke-width="2.8"]'),
+  ).toHaveAttribute("d", /^M/);
+  await checkLayout(page);
+  await page
+    .locator(".plot")
+    .screenshot({ path: info.outputPath("horizontal.png") });
+  await button("Prepare retry").click();
+  await expect(page.getByLabel("Branch Second value (x₁)")).toHaveValue("");
+  await expect(page.getByLabel("Saved branches")).toHaveCount(0);
+  await expect(
+    page.getByLabel("First value (x₀)", { exact: true }),
+  ).toHaveValue("-1");
+  await button("Reset").click();
+  await expect(page.getByLabel("Final result")).toContainText("Converged");
+});
